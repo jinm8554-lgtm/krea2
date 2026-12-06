@@ -1,0 +1,42 @@
+.settings-panel:has([data-model-settings]) {
+  max-height: calc(100dvh - 90px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.model-settings {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.model-settings summary {
+  cursor: pointer;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.model-settings summary span {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.model-settings-fields {
+  margin-top: 12px;
+}
+
+.model-settings .field > label {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.model-settings .settings-actions {
+  flex-wrap: wrap;
+}
+
+.model-settings button:disabled {
+  opacity: .55;
+  cursor: wait;
+}

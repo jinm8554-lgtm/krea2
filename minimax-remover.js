@@ -39,7 +39,7 @@ function restoreCurrentConfiguration() {
 function modelCallerConfiguration() { try { return JSON.parse(localStorage.getItem(MODEL_CALLER_STORAGE_KEY) || '{}'); } catch { return {}; } }
 function chatCompletionsUrl(endpoint) {
   const base = endpoint.trim().replace(/\/+$/, '').replace(/\/models(?:\?.*)?$/i, '');
-  if (!base) throw new Error('请先在模型调用器中保存服务地址。');
+  if (!base) throw new Error('请先在 API 设置的“模型调用器”中保存服务地址。');
   return /\/chat\/completions$/i.test(base) ? base : `${base}/chat/completions`;
 }
 function fileAsDataUri(file) { return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error('无法读取上传图片。')); reader.readAsDataURL(file); }); }
@@ -53,7 +53,7 @@ async function optimizePrompt() {
   const file = ui.file.files[0]; const currentPrompt = ui.prompt.value.trim(); const modelConfig = modelCallerConfiguration();
   if (!file) { ui.message.textContent = '请先上传待消除图片，再优化说明。'; return; }
   if (!currentPrompt) { ui.message.textContent = '请先填写需要优化的消除说明。'; ui.prompt.focus(); return; }
-  if (!modelConfig.endpoint || !modelConfig.apiKey || !modelConfig.model) { ui.message.textContent = '请先在“模型调用器”页面保存服务地址、密钥并选择模型。'; return; }
+  if (!modelConfig.endpoint || !modelConfig.apiKey || !modelConfig.model) { ui.message.textContent = '请在“模型设置”中填写服务地址和密钥，选择模型后保存配置。'; return; }
   ui.optimize.disabled = true; ui.optimize.textContent = '优化中…'; ui.message.textContent = '正在调用已保存模型读取图片并润色说明…'; ui.message.className = 'form-message info';
   try {
     const response = await fetch(chatCompletionsUrl(modelConfig.endpoint), {
@@ -68,7 +68,7 @@ async function optimizePrompt() {
     const optimized = completionText(payload).replace(/^```(?:text)?\s*/i, '').replace(/```$/i, '').trim();
     if (!optimized) throw new Error('模型未返回可用的优化提示词。');
     ui.prompt.value = optimized; ui.message.textContent = '提示词已由模型优化并替换。'; ui.message.className = 'form-message info';
-  } catch (error) { ui.message.textContent = error.message || '提示词优化失败，请检查模型调用器配置或跨域设置。'; ui.message.className = 'form-message'; }
+  } catch (error) { ui.message.textContent = error.message || '提示词优化失败，请检查模型配置或跨域设置。'; ui.message.className = 'form-message'; }
   finally { ui.optimize.disabled = false; ui.optimize.textContent = '✦ 优化'; }
 }
 function createTaskRecord(job) { return { key: imageId(), taskId: '', apiKey: job.key, status: '正在提交', detail: '准备上传待处理图片', state: 'working', isActive: true, error: '', zipUrl: '', cancelRequested: false, cancelling: false }; }

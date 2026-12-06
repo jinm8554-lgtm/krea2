@@ -10,6 +10,7 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./config-actions.css" />
+    <link rel="stylesheet" href="./model-settings.css" />
   </head>
   <body>
     <div class="ambient ambient-one"></div>
@@ -18,16 +19,14 @@
       <header class="topbar">
         <div class="brand"><span class="brand-mark">K2</span><span>KREA 2 <i>·</i> RUNNINGHUB</span></div>
         <div class="top-actions">
-          <a class="app-link" href="./character-card.html" target="_blank" rel="noopener">四视图角色卡 ↗</a>
-          <a class="app-link" href="./minimax-h3.html" target="_blank" rel="noopener">MiniMax H3 ↗</a>
-          <a class="app-link" href="./minimax-video.html" target="_blank" rel="noopener">H3 视频生成 ↗</a>
-          <a class="app-link" href="./minimax-remover.html" target="_blank" rel="noopener">H3 一键消除 ↗</a>
-          <a class="app-link" href="./model-caller.html" target="_blank" rel="noopener">模型调用器 ↗</a>
-          <a class="app-link" href="./anima.html" target="_blank" rel="noopener">二次元生成 ↗</a>
+          <a class="app-link" href="./image-cropper.html">图片裁剪</a>
+          <a class="app-link" href="./image-upscaler.html">图片高清化</a>
+          <a class="app-link" href="./minimax-remover.html">H3 一键消除</a>
+          <a class="app-link" href="./anima.html">二次元生成</a>
           <div class="connection"><span id="connectionDot" class="dot"></span><span id="connectionText">本地调用模式</span></div>
           <div class="settings-wrap">
             <button id="settingsButton" class="settings-button" type="button" aria-expanded="false" aria-controls="settingsPanel"><span class="settings-icon">⚙</span><span>API 设置</span><i id="keyState">未设置</i></button>
-            <section id="settingsPanel" class="settings-panel hidden" aria-label="RunningHub API 设置">
+            <section id="settingsPanel" class="settings-panel hidden" aria-label="API 设置">
               <div class="settings-title"><div><p class="eyebrow">CONNECTION</p><strong>RunningHub API Key</strong></div><button id="closeSettings" type="button" aria-label="关闭设置">×</button></div>
               <label class="field api-key-field">
                 <span>API Key</span>
@@ -36,6 +35,7 @@
               </label>
               <div class="settings-actions"><button id="clearKey" type="button" class="clear-key">清除</button><button id="saveKey" type="button" class="save-key">保存设置</button></div>
               <p id="settingsMessage" class="settings-message" aria-live="polite"></p>
+              <div data-model-settings></div>
             </section>
           </div>
         </div>
@@ -133,5 +133,6 @@
     <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="图片放大预览"><button id="closeLightbox" class="lightbox-close" type="button" aria-label="关闭预览">×</button><img id="lightboxImage" alt="放大预览" /><p id="lightboxName"></p></div>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
     <script src="./app.js"></script>
+    <script src="./model-settings.js"></script>
   </body>
 </html>

@@ -1,4 +1,4 @@
-@import url("./character-card.css");
+@import url("./workflow-tools.css");
 
 .page-remover{--blue:#ffad65}
 .page-remover:before{background:radial-gradient(circle at 82% 12%,rgba(255,132,67,.16),transparent 22%),radial-gradient(circle at 5% 75%,rgba(174,226,77,.1),transparent 24%)}

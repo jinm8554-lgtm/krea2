@@ -8,14 +8,14 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./minimax-remover.css" />
+    <link rel="stylesheet" href="./minimax-remover.css?v=20261206-cleanup" />
     <link rel="stylesheet" href="./config-actions.css" />
   </head>
   <body class="page-remover">
     <main class="shell">
       <header class="topbar">
         <a class="brand" href="./index.html"><span class="brand-mark">K2</span><span>KREA 2 <i>·</i> RUNNINGHUB</span></a>
-        <div class="top-actions"><a class="back-link" href="./index.html">← 主创作台</a><span id="keyStatus" class="key-status">检查共享 API Key…</span></div>
+        <div class="top-actions"><a class="back-link" href="./index.html">← 主创作台</a><a class="back-link" href="./index.html#model-settings">模型设置</a><span id="keyStatus" class="key-status">检查共享 API Key…</span></div>
       </header>
 
       <section class="hero">
@@ -54,6 +54,6 @@
     <template id="imageCardTemplate"><article class="image-card"><button type="button" class="image-button" title="点击放大查看"><img loading="lazy" alt="消除结果" /></button><div><span class="image-name"></span><div class="card-actions"><a class="download-image" download>下载</a><button class="delete-image" type="button">删除</button></div></div></article></template>
     <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="图片放大预览"><button id="closeLightbox" type="button" aria-label="关闭预览">×</button><img id="lightboxImage" alt="放大预览" /><p id="lightboxName"></p></div>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-    <script src="./minimax-remover.js"></script>
+    <script src="./minimax-remover.js?v=api-settings-1"></script>
   </body>
 </html>

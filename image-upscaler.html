@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#121316" />
+    <title>图片高清化 · Kandinsky ImageSR 2.0</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./image-upscaler.css?v=20261206-compare-1" />
+    <link rel="stylesheet" href="./config-actions.css" />
+  </head>
+  <body class="page-upscaler">
+    <main class="shell">
+      <header class="topbar">
+        <a class="brand" href="./index.html"><span class="brand-mark">K2</span><span>KREA 2 <i>·</i> RUNNINGHUB</span></a>
+        <div class="top-actions"><a class="back-link" href="./index.html">← 主创作台</a><a class="back-link" href="./anima.html">二次元生成</a><a id="keyStatus" class="key-status" href="./index.html">检查共享 API Key…</a></div>
+      </header>
+
+      <section class="hero">
+        <div><p class="eyebrow">IMAGE UPSCALING / KANDINSKY IMAGESR 2.0</p><h1>让细节，<em>重新清晰。</em></h1><p>上传图片，选择 2× 或 4× 高清化。完成后可直接预览、下载，并将结果保存在共享图片池。</p></div>
+        <div class="workflow-card"><span>图片高清化</span><strong>Kandinsky ImageSR 2.0</strong><small>共享主创作台的 RunningHub API Key</small><b>2× / 4× · 单张图片处理</b></div>
+      </section>
+
+      <section class="workspace">
+        <form id="upscaleForm" class="form-panel" novalidate>
+          <div class="section-title"><span>01</span><h2>上传原图</h2></div>
+          <label class="upload-box upscale-upload" for="sourceImage"><input id="sourceImage" type="file" accept="image/png,image/jpeg,image/webp" required /><span class="upload-icon">+</span><strong>点击选择或拖入图片</strong><small>PNG、JPG 或 WebP</small><img id="sourcePreview" class="hidden" alt="原图预览" /></label>
+          <div class="source-summary"><span id="sourceDetail">一次处理一张图片，原图仅在提交时上传。</span><button id="clearSource" class="text-button hidden" type="button">清除图片</button></div>
+
+          <div class="section-title"><span>02</span><h2>高清设置</h2></div>
+          <fieldset id="factorOptions" class="factor-options">
+            <legend>放大倍率</legend>
+            <label><input type="radio" name="upscaleFactor" value="x2" /><span><b>2×</b><small>两倍超分</small></span></label>
+            <label><input type="radio" name="upscaleFactor" value="x4" checked /><span><b>4×</b><small>四倍超分</small></span></label>
+          </fieldset>
+          <p class="upscale-note">使用云端工作流的预处理设置，最终尺寸以输出图片为准。</p>
+          <label class="field"><span>运行显卡</span><select id="instanceType"><option value="default">default · 24G 显存</option><option value="plus">plus · 48G 显存</option><option value="ultra">ultra · 84G 显存</option></select></label>
+          <label class="queue-option"><input id="personalQueue" type="checkbox" /><span>使用个人独占队列</span></label>
+          <div class="config-actions"><button id="saveConfig" class="save-config" type="button">保存当前配置</button><span>保存倍率与运行选项，图片需重新选择。</span></div>
+          <button id="generateButton" class="generate" type="submit"><span>开始 4× 高清化</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" /></svg></button>
+          <p id="formMessage" class="form-message" role="status" aria-live="polite"></p>
+        </form>
+
+        <aside class="result-panel" aria-labelledby="resultTitle">
+          <div class="result-top"><div><p class="eyebrow">OUTPUT</p><h2 id="resultTitle">高清结果</h2></div><span id="status" class="status idle">等待提交</span></div>
+          <p id="taskInfo" class="task-reference hidden"></p>
+          <div id="progress" class="progress hidden" role="status" aria-live="polite"><div class="orb"></div><strong id="progressTitle">正在提交任务…</strong><small id="progressDetail">连接 RunningHub 云端</small></div>
+          <div id="empty" class="empty"><div>✦</div><h3>等待细节焕新</h3><p>上传一张图片并选择放大倍率。高清结果会与主创作台共用本地图片池。</p></div>
+          <div id="resultLinks" class="cloud-results hidden"><span>云端原始文件</span><div id="cloudLinks" class="cloud-links"></div></div>
+          <div id="results" class="results hidden"><div class="pool-toolbar"><div><span>共享本地图片池</span><strong id="poolCount">0 张图片</strong></div><button id="clearPool" class="clear-pool" type="button">清空共享图片池</button></div><div id="poolGrid" class="pool-grid"></div></div>
+          <p class="footnote">云端结果链接有效期为 24 小时，请及时下载。图片池保存在当前浏览器中；清空共享图片池会同时影响主创作台与一键消除页面。</p>
+        </aside>
+      </section>
+    </main>
+    <template id="imageCardTemplate"><article class="image-card"><button type="button" class="image-button" title="点击放大查看"><img loading="lazy" alt="高清结果" /></button><div><span class="image-name"></span><div class="card-actions"><button class="compare-image" type="button">原图对比</button><a class="download-image" download>下载</a><button class="delete-image" type="button">删除</button></div></div></article></template>
+    <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="图片放大预览"><button id="closeLightbox" type="button" aria-label="关闭预览">×</button><img id="lightboxImage" alt="高清图片预览" /><p id="lightboxName"></p></div>
+    <div id="comparisonModal" class="comparison-modal hidden" role="dialog" aria-modal="true" aria-labelledby="comparisonTitle">
+      <section class="comparison-dialog">
+        <header class="comparison-header"><div><h2 id="comparisonTitle">原图与高清图对比</h2><p id="comparisonName"></p></div><button id="closeComparison" class="comparison-close" type="button" aria-label="关闭对比窗口">×</button></header>
+        <div class="comparison-toolbar">
+          <label class="comparison-source-picker"><input id="comparisonSource" type="file" accept="image/png,image/jpeg,image/webp" /><span>选择 / 更换原图</span></label>
+          <div class="comparison-zoom-controls"><button id="comparisonZoomOut" type="button" aria-label="缩小图片">−</button><output id="comparisonZoom" aria-label="图片缩放比例">100%</output><button id="comparisonZoomIn" type="button" aria-label="放大图片">+</button><button id="comparisonFit" type="button">适应窗口</button></div>
+        </div>
+        <p id="comparisonNote" class="comparison-note" role="status" aria-live="polite"></p>
+        <div id="comparisonViewport" class="comparison-viewport" role="group" aria-label="图片对比区域，滚轮缩放，拖动平移" tabindex="0">
+          <div class="comparison-layer"><img id="comparisonAfter" alt="高清图" draggable="false" /></div>
+          <div id="comparisonBeforeLayer" class="comparison-layer comparison-before hidden"><img id="comparisonBefore" alt="原图" draggable="false" /></div>
+          <span id="comparisonBeforeLabel" class="comparison-label comparison-original-label hidden">原图</span><span class="comparison-label comparison-result-label">高清图</span>
+          <div id="comparisonDivider" class="comparison-divider hidden" role="slider" tabindex="0" aria-label="原图与高清图分界线" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-orientation="horizontal"><span>↔</span></div>
+        </div>
+        <footer class="comparison-footer"><span>滚轮缩放 · 拖动画面平移 · 拖动分界线对比</span><span>方向键移动分界线 · Esc 关闭</span></footer>
+      </section>
+    </div>
+    <script src="./vendor/jszip.min.js"></script>
+    <script src="./image-upscaler.js?v=20261206-compare-1"></script>
+  </body>
+</html>
