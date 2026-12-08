@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111110">
+  <title>H3 视频工作台（ReelBox） · 八草AI创作工具箱</title>
+  <link rel="stylesheet" href="./style.css?v=prompt-polish-2">
+  <link rel="stylesheet" href="../site-header.css?v=2">
+  <link rel="stylesheet" href="../model-settings.css">
+  <script type="module" src="./app.js?v=prompt-polish-2"></script>
+</head>
+<body>
+  <header class="site-header" data-current-page="h3-video">
+    <div class="site-header-inner">
+      <div class="site-header-top">
+        <div class="site-header-actions">
+          <button class="site-header-button" id="history-open" type="button">生成记录</button>
+          <button class="site-header-button" id="settings-open" type="button"><i class="connection-indicator" aria-hidden="true"></i><span>ReelBox Key</span></button>
+          <div class="settings-wrap" data-runninghub-settings data-model-only></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="composer" aria-labelledby="composer-title">
+      <div class="section-heading">
+        <h1 id="composer-title">新建镜头</h1>
+        <div class="shot-fields">
+          <input id="project" aria-label="项目名" placeholder="项目名" maxlength="80" autocomplete="off">
+          <span aria-hidden="true">/</span>
+          <input id="shot" aria-label="镜头名" placeholder="镜头名" maxlength="80" autocomplete="off">
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="segmented" role="group" aria-label="镜头时长">
+          <button type="button" data-group="15" aria-pressed="true">15 秒</button>
+          <button type="button" data-group="30" aria-pressed="false">30 秒</button>
+          <button type="button" data-group="tools" aria-pressed="false">工具</button>
+        </div>
+        <select id="mode" aria-label="生成模式"></select>
+        <select id="orientation" aria-label="画幅方向">
+          <option value="portrait">竖屏</option>
+          <option value="landscape">横屏</option>
+        </select>
+      </div>
+      <div class="mode-meta">
+        <span id="mode-detail"></span>
+        <div id="advanced" class="advanced" hidden>
+          <label id="seconds-control">时长 <select id="seconds"></select></label>
+          <label id="steps-control">采样 <select id="steps"><option value="20">20 步</option><option value="8">8 步</option></select></label>
+          <label id="interpolate-control"><input type="checkbox" id="interpolate" checked> 补帧</label>
+          <label id="height-control">短边 <select id="height"><option value="480">480 px</option><option value="720" selected>720 px</option><option value="1080">1080 px</option></select></label>
+        </div>
+      </div>
+
+      <section class="materials" id="dropzone" aria-labelledby="materials-title">
+        <div class="section-heading">
+          <h2 id="materials-title">参考素材</h2>
+          <button type="button" class="flat" id="library-open">从素材库选择</button>
+        </div>
+        <div class="asset-rail" id="asset-rail"></div>
+        <p class="microcopy" id="asset-hint"></p>
+        <input type="file" id="file-input" multiple hidden>
+      </section>
+
+      <section class="writing" id="writing" aria-labelledby="writing-title">
+        <div class="section-heading">
+          <h2 id="writing-title">提示词</h2>
+          <button type="button" class="flat" id="prompt-preview-open">预览发送内容</button>
+        </div>
+        <div class="parts" id="parts">
+          <div class="part" id="part-0">
+            <div class="part-head">
+              <span id="label-0" class="part-label"></span>
+              <div class="editor-actions">
+                <button type="button" class="flat" id="polish-prompt" aria-controls="parts">AI 润色</button>
+                <button type="button" class="flat" aria-controls="editor-0" data-paste-prompt>粘贴</button>
+                <button type="button" class="flat" aria-controls="editor-0" data-clear-prompt>清空</button>
+              </div>
+            </div>
+            <div class="editor" id="editor-0" contenteditable="true" role="textbox" aria-label="提示词第一段" aria-multiline="true" spellcheck="false" data-placeholder="写下画面、动作和声音，输入 @ 引用素材"></div>
+          </div>
+          <div class="part" id="part-1" hidden>
+            <div class="part-head">
+              <span id="label-1" class="part-label"></span>
+              <div class="editor-actions">
+                <button type="button" class="flat" aria-controls="editor-1" data-paste-prompt>粘贴</button>
+                <button type="button" class="flat" aria-controls="editor-1" data-clear-prompt>清空</button>
+              </div>
+            </div>
+            <div class="editor" id="editor-1" contenteditable="true" role="textbox" aria-label="提示词第二段" aria-multiline="true" spellcheck="false" data-placeholder="承接上一段的画面和动作，输入 @ 引用同一素材"></div>
+          </div>
+        </div>
+        <div class="polish-feedback" id="polish-feedback">
+          <p id="polish-image-note" class="microcopy" hidden></p>
+          <p id="polish-status" class="microcopy" role="status" hidden></p>
+          <button type="button" class="flat" id="undo-polish" hidden>撤销润色</button>
+        </div>
+        <p id="editor-note" class="microcopy"></p>
+      </section>
+
+      <div class="actions">
+        <button type="button" class="primary" id="generate"><span aria-hidden="true">▶</span> 生成视频</button>
+        <span id="generation-cost" class="cost">每单消耗 1 次</span>
+        <p id="notice" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <aside class="preview" aria-labelledby="preview-title">
+      <div class="section-heading">
+        <h2 id="preview-title">成片预览</h2>
+        <a class="flat" id="video-download" hidden>下载 MP4</a>
+      </div>
+      <div class="viewer" id="viewer"></div>
+      <div class="preview-details" id="preview-details" aria-live="polite"></div>
+      <div class="recent" id="recent"></div>
+    </aside>
+  </main>
+
+  <div id="mentions" class="mentions" role="listbox" aria-label="插入参考素材" hidden></div>
+
+  <dialog id="connection-dialog">
+    <form id="connect-form">
+      <div class="section-heading"><h2>连接 ReelBox</h2><button type="button" class="flat close" data-close aria-label="关闭">×</button></div>
+      <label class="field">ReelBox Key <input type="password" id="card" required autocomplete="off" placeholder="输入 ReelBox 卡密"></label>
+      <p class="microcopy">工作台使用独立的 ReelBox 卡密。卡密保存在本次运行的后端内存中。</p>
+      <p id="connection-error" class="error" aria-live="polite"></p>
+      <button type="submit" class="primary" id="connect-submit">检查连接</button>
+    </form>
+  </dialog>
+
+  <dialog id="library-dialog" class="large-dialog">
+    <div class="section-heading"><h2>素材库</h2><button type="button" class="flat close" data-close aria-label="关闭">×</button></div>
+    <div class="library-categories" role="group" aria-label="素材分类">
+      <button type="button" data-category="character" aria-pressed="true">人物</button>
+      <button type="button" data-category="background" aria-pressed="false">背景</button>
+      <button type="button" data-category="video" aria-pressed="false">视频</button>
+      <button type="button" data-category="audio" aria-pressed="false">音频</button>
+    </div>
+    <div class="library-tools"><input id="asset-search" aria-label="搜索当前分类" placeholder="按名称搜索"><button type="button" class="outline" id="library-upload">上传人物素材</button></div>
+    <p id="library-status" class="microcopy" aria-live="polite" hidden></p>
+    <div class="library-list" id="library-list"></div>
+  </dialog>
+
+  <dialog id="asset-dialog">
+    <div class="section-heading"><h2 id="asset-dialog-title">查看素材</h2><button type="button" class="flat close" data-close aria-label="关闭">×</button></div>
+    <div id="asset-preview"></div>
+    <form id="rename-form">
+      <label class="field">名称 <input id="asset-name" maxlength="80" required></label>
+      <label class="field">分类 <select id="asset-category"></select></label>
+      <p id="asset-edit-error" class="error microcopy" aria-live="polite" hidden></p>
+      <button type="submit" class="outline">保存修改</button>
+    </form>
+  </dialog>
+
+  <dialog id="delete-asset-dialog" aria-labelledby="delete-asset-title">
+    <form id="delete-asset-form">
+      <div class="section-heading"><h2 id="delete-asset-title">删除素材</h2></div>
+      <p id="delete-asset-description" class="microcopy"></p>
+      <p id="delete-asset-error" class="error microcopy" aria-live="polite" hidden></p>
+      <div class="delete-asset-actions">
+        <button type="button" class="outline" data-close autofocus>取消</button>
+        <button type="submit" class="outline destructive" id="delete-asset-submit">确认删除</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="prompt-dialog" class="large-dialog">
+    <div class="section-heading"><h2>发送内容</h2><button type="button" class="flat close" data-close aria-label="关闭">×</button></div>
+    <p class="microcopy" id="prompt-settings"></p>
+    <pre id="compiled-prompt"></pre>
+    <div class="prompt-notes" id="prompt-notes"></div>
+    <button type="button" class="outline" id="copy-prompt">复制提示词</button>
+  </dialog>
+
+  <dialog id="history-dialog" class="large-dialog">
+    <div class="section-heading"><h2>生成记录</h2><button type="button" class="flat close" data-close aria-label="关闭">×</button></div>
+    <input id="job-search" aria-label="搜索生成记录" placeholder="按项目名或镜头名搜索">
+    <div id="history-list" class="history-list"></div>
+  </dialog>
+  <script src="../site-header.js?v=h3-routing-1"></script>
+  <script src="../runninghub-settings.js?v=prompt-polish-1"></script>
+  <script src="../model-settings.js"></script>
+</body>
+</html>

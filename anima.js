@@ -87,16 +87,7 @@ const ui = {
   error: $('errorState'),
   errorText: $('errorMessage'),
   retry: $('retryButton'),
-  settingsButton: $('settingsButton'),
-  settingsPanel: $('settingsPanel'),
-  closeSettings: $('closeSettings'),
-  saveKey: $('saveKey'),
-  clearKey: $('clearKey'),
-  toggleKey: $('toggleKey'),
   apiKey: $('apiKey'),
-  keyState: $('keyState'),
-  settingsMessage: $('settingsMessage'),
-  openSettingsHint: $('openSettingsHint'),
   clearPool: $('clearPool'),
   saveConfig: $('saveConfig'),
   count: $('promptCount'),
@@ -468,19 +459,6 @@ function restoreConfig() {
   }
 }
 
-function updateKeyState() {
-  const saved = Boolean(localStorage.getItem('runninghub_api_key'));
-  ui.keyState.textContent = saved ? '已保存' : '未设置';
-  ui.keyState.classList.toggle('saved', saved);
-}
-
-function toggleSettings(force) {
-  const open = typeof force === 'boolean' ? force : ui.settingsPanel.classList.contains('hidden');
-  ui.settingsPanel.classList.toggle('hidden', !open);
-  ui.settingsButton.setAttribute('aria-expanded', String(open));
-  if (open) ui.apiKey.focus();
-}
-
 ui.form.addEventListener('submit', async event => {
   event.preventDefault();
   if (active) return;
@@ -541,45 +519,11 @@ document.querySelectorAll('.preset').forEach(button => button.addEventListener('
 }));
 
 ui.workflowChoices.forEach(choice => choice.addEventListener('click', () => selectWorkflow(choice.dataset.workflow)));
-ui.apiKey.value = localStorage.getItem('runninghub_api_key') || '';
 const restored = restoreConfig();
 if (restored?.workflow && WORKFLOWS[restored.workflow]) activeWorkflow = restored.workflow;
 flowSnapshots[activeWorkflow] = captureFlowFields();
 updateWorkflowMeta();
 ui.prompt.dispatchEvent(new Event('input'));
-updateKeyState();
-
-ui.settingsButton.addEventListener('click', () => toggleSettings());
-ui.closeSettings.addEventListener('click', () => toggleSettings(false));
-ui.openSettingsHint.addEventListener('click', () => toggleSettings(true));
-ui.toggleKey.addEventListener('click', () => {
-  const show = ui.apiKey.type === 'password';
-  ui.apiKey.type = show ? 'text' : 'password';
-  ui.toggleKey.textContent = show ? '隐藏' : '显示';
-});
-ui.saveKey.addEventListener('click', () => {
-  const key = ui.apiKey.value.trim();
-  if (!key) {
-    ui.settingsMessage.textContent = '请先填写 API Key。';
-    ui.settingsMessage.className = 'settings-message error';
-    return;
-  }
-  localStorage.setItem('runninghub_api_key', key);
-  ui.settingsMessage.textContent = '设置已保存，主站与二次元页会同步使用。';
-  ui.settingsMessage.className = 'settings-message';
-  updateKeyState();
-  setTimeout(() => toggleSettings(false), 650);
-});
-ui.clearKey.addEventListener('click', () => {
-  localStorage.removeItem('runninghub_api_key');
-  ui.apiKey.value = '';
-  ui.settingsMessage.textContent = '本机已保存的 API Key 已清除。';
-  ui.settingsMessage.className = 'settings-message';
-  updateKeyState();
-});
-document.addEventListener('click', event => {
-  if (!event.target.closest('.settings-wrap')) toggleSettings(false);
-});
 ui.saveConfig.addEventListener('click', saveConfig);
 ui.clearPool.addEventListener('click', () => {
   images = [];

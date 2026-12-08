@@ -12,7 +12,7 @@ const MODEL_CALLER_STORAGE_KEY = 'krea2-openai-compatible-caller-v1';
 const $ = (id) => document.getElementById(id);
 const ui = {
   form: $('removerForm'), file: $('sourceImage'), preview: $('sourcePreview'), uploadTitle: $('uploadTitle'), uploadDetail: $('uploadDetail'), prompt: $('prompt'), lockPrompt: $('lockPrompt'), width: $('width'), height: $('height'), steps: $('steps'), cfg: $('cfg'), seed: $('seed'), instance: $('instanceType'),
-  button: $('generateButton'), message: $('formMessage'), optimize: $('optimizePrompt'), keyStatus: $('keyStatus'), status: $('status'), empty: $('empty'), progress: $('progress'), results: $('results'), progressTitle: $('progressTitle'), progressDetail: $('progressDetail'), taskQueue: $('taskQueue'), poolGrid: $('poolGrid'), poolCount: $('poolCount'), poolEmpty: $('poolEmpty'), clearPool: $('clearPool'), lightbox: $('lightbox'), lightboxImage: $('lightboxImage'), lightboxName: $('lightboxName'), closeLightbox: $('closeLightbox'), saveConfig: $('saveConfig'),
+  button: $('generateButton'), message: $('formMessage'), optimize: $('optimizePrompt'), status: $('status'), empty: $('empty'), progress: $('progress'), results: $('results'), progressTitle: $('progressTitle'), progressDetail: $('progressDetail'), taskQueue: $('taskQueue'), poolGrid: $('poolGrid'), poolCount: $('poolCount'), poolEmpty: $('poolEmpty'), clearPool: $('clearPool'), lightbox: $('lightbox'), lightboxImage: $('lightboxImage'), lightboxName: $('lightboxName'), closeLightbox: $('closeLightbox'), saveConfig: $('saveConfig'),
 };
 const taskRecords = [];
 const runningTaskKeys = new Set();
@@ -23,7 +23,6 @@ function node(nodeId, fieldName, fieldValue) { return { nodeId: String(nodeId), 
 function imageId() { return crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`; }
 function setStatus(type, text) { ui.status.className = `status ${type}`; ui.status.textContent = text; }
 function friendlyError(error) { if (error.name === 'TypeError' && /fetch/i.test(error.message)) return '无法连接到 RunningHub，请检查网络或浏览器跨域限制。'; return error.message || '发生未知错误，请稍后重试。'; }
-function updateKeyStatus() { const ready = Boolean(apiKey()); ui.keyStatus.textContent = ready ? '已共享 API Key' : '主页面尚未保存 API Key'; ui.keyStatus.classList.toggle('ready', ready); }
 function readJobInput() { return { key: apiKey(), file: ui.file.files[0] || null, prompt: ui.prompt.value.trim(), lockPrompt: ui.lockPrompt.value.trim(), width: Number(ui.width.value), height: Number(ui.height.value), steps: Number(ui.steps.value), cfg: Number(ui.cfg.value), seed: ui.seed.value === '' ? null : Number(ui.seed.value), instance: ui.instance.value }; }
 function saveCurrentConfiguration() {
   const configuration = { prompt: ui.prompt.value, lockPrompt: ui.lockPrompt.value, width: ui.width.value, height: ui.height.value, steps: ui.steps.value, cfg: ui.cfg.value, seed: ui.seed.value, instance: ui.instance.value };
@@ -139,7 +138,7 @@ ui.saveConfig.addEventListener('click', saveCurrentConfiguration);
 ui.optimize.addEventListener('click', optimizePrompt);
 document.querySelectorAll('.preset-prompts button').forEach((button) => button.addEventListener('click', () => { ui.prompt.value = button.dataset.prompt; ui.prompt.focus(); }));
 document.querySelectorAll('.size-presets button').forEach((button) => button.addEventListener('click', () => { const [width, height] = button.dataset.size.split(','); ui.width.value = width; ui.height.value = height; document.querySelectorAll('.size-presets button').forEach((item) => item.classList.toggle('active', item === button)); }));
-ui.form.addEventListener('submit', async (event) => { event.preventDefault(); ui.message.textContent = ''; const job = readJobInput(); if (!job.key) { ui.message.textContent = '主创作台尚未保存 RunningHub API Key。'; return; } if (!job.file) { ui.message.textContent = '请先上传待消除图片。'; return; } if (!job.prompt) { ui.message.textContent = '请先写下消除说明。'; ui.prompt.focus(); return; } if (!window.JSZip) { ui.message.textContent = 'ZIP 解压组件加载失败，请检查网络后刷新。'; return; } if (runningTaskKeys.size >= MAX_CONCURRENT_TASKS) { ui.message.textContent = `最多同时运行 ${MAX_CONCURRENT_TASKS} 个任务，请等待任一任务完成后再提交。`; return; }
+ui.form.addEventListener('submit', async (event) => { event.preventDefault(); ui.message.textContent = ''; const job = readJobInput(); if (!job.key) { ui.message.textContent = '请先在右上角的 API 设置中保存 RunningHub API Key。'; return; } if (!job.file) { ui.message.textContent = '请先上传待消除图片。'; return; } if (!job.prompt) { ui.message.textContent = '请先写下消除说明。'; ui.prompt.focus(); return; } if (!window.JSZip) { ui.message.textContent = 'ZIP 解压组件加载失败，请检查网络后刷新。'; return; } if (runningTaskKeys.size >= MAX_CONCURRENT_TASKS) { ui.message.textContent = `最多同时运行 ${MAX_CONCURRENT_TASKS} 个任务，请等待任一任务完成后再提交。`; return; }
   const record = createTaskRecord(job); taskRecords.push(record); runningTaskKeys.add(record.key); renderTaskQueue(); updateOutputVisibility();
   try { updateTaskRecord(record, '正在上传图片…', '正在上传待处理图片至 RunningHub'); const fileName = await uploadReference(job.file, job.key); updateTaskRecord(record, '正在提交任务…', 'RunningHub 已接收处理素材'); const task = await submitTask(job, fileName); if (!task.taskId) throw new Error(task.errorMessage || 'RunningHub 未返回 taskId。'); record.taskId = task.taskId; updateTaskRecord(record, task.status === 'QUEUED' ? '正在排队…' : '正在云端处理…', 'MiniMax H3 正在消除画面元素'); const finalTask = String(task.status).toUpperCase() === 'SUCCESS' ? task : await pollTask(task.taskId, record); if (!record.cancelRequested) await renderResults(finalTask, record); }
   catch (error) { if (!record.cancelRequested) { record.error = friendlyError(error); updateTaskRecord(record, '任务异常', record.error, 'failed'); } }
@@ -147,5 +146,4 @@ ui.form.addEventListener('submit', async (event) => { event.preventDefault(); ui
 });
 ui.clearPool.addEventListener('click', async () => { await clearCachedImages(); await renderImagePool(); });
 ui.closeLightbox.addEventListener('click', closeLightbox); ui.lightbox.addEventListener('click', (event) => { if (event.target === ui.lightbox) closeLightbox(); }); document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeLightbox(); });
-window.addEventListener('storage', (event) => { if (event.key === 'runninghub_api_key') updateKeyStatus(); });
-restoreCurrentConfiguration(); updateKeyStatus(); renderImagePool().catch((error) => { ui.message.textContent = friendlyError(error); });
+restoreCurrentConfiguration(); renderImagePool().catch((error) => { ui.message.textContent = friendlyError(error); });

@@ -4,19 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#111110" />
-    <title>图片裁剪 · Krea 2</title>
+    <title>图片裁剪 · 八草AI创作工具箱</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./image-cropper.css" />
+    <link rel="stylesheet" href="./site-header.css?v=2" />
   </head>
   <body>
+    <header class="site-header" data-current-page="crop">
+      <div class="site-header-inner">
+        <div class="site-header-top"></div>
+      </div>
+    </header>
     <main class="shell">
-      <header class="topbar">
-        <a class="brand" href="./index.html"><span class="brand-mark">K2</span><span>KREA 2 <i>·</i> RUNNINGHUB</span></a>
-        <a class="back-link" href="./index.html">← 返回主创作台</a>
-      </header>
-
       <section class="hero">
         <p class="eyebrow">LOCAL IMAGE TOOL</p>
         <h1>把画面，<em>裁成正好的比例。</em></h1>
@@ -43,6 +44,7 @@
         </aside>
       </section>
     </main>
+    <script src="./site-header.js?v=h3-routing-1"></script>
     <script src="./image-cropper.js"></script>
   </body>
 </html>

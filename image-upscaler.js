@@ -12,7 +12,7 @@ const $ = id => document.getElementById(id);
 const ui = {
   form: $('upscaleForm'), file: $('sourceImage'), preview: $('sourcePreview'), sourceDetail: $('sourceDetail'), clearSource: $('clearSource'),
   factors: $('factorOptions'), instance: $('instanceType'), personalQueue: $('personalQueue'), saveConfig: $('saveConfig'),
-  button: $('generateButton'), message: $('formMessage'), keyStatus: $('keyStatus'), status: $('status'), taskInfo: $('taskInfo'),
+  button: $('generateButton'), message: $('formMessage'), status: $('status'), taskInfo: $('taskInfo'),
   progress: $('progress'), progressTitle: $('progressTitle'), progressDetail: $('progressDetail'), empty: $('empty'),
   resultLinks: $('resultLinks'), cloudLinks: $('cloudLinks'), results: $('results'), poolCount: $('poolCount'), poolGrid: $('poolGrid'), clearPool: $('clearPool'),
   lightbox: $('lightbox'), lightboxImage: $('lightboxImage'), lightboxName: $('lightboxName'), closeLightbox: $('closeLightbox'),
@@ -40,11 +40,6 @@ function setStatus(type, text) { ui.status.className = `status ${type}`; ui.stat
 function friendlyError(error) {
   if (error.name === 'TypeError' && /fetch/i.test(error.message)) return '网络请求失败，请检查连接；如已有云端结果，可使用原始文件链接下载。';
   return error.message || '图片高清化失败，请稍后重试。';
-}
-function updateKeyStatus() {
-  const ready = Boolean(apiKey());
-  ui.keyStatus.textContent = ready ? '已共享 API Key' : '前往主创作台设置 API Key';
-  ui.keyStatus.classList.toggle('ready', ready);
 }
 function updateButton() { ui.button.querySelector('span').textContent = active ? '高清化进行中…' : `开始 ${factor().slice(1)}× 高清化`; }
 function setBusy(value) {
@@ -323,7 +318,7 @@ function readJob() {
   return { key: apiKey(), file: ui.file.files[0] || null, factor: factor(), instance: ui.instance.value, personalQueue: ui.personalQueue.checked };
 }
 function validateJob(job) {
-  if (!job.key) throw new Error('请先在主创作台的 API 设置中保存 RunningHub API Key。');
+  if (!job.key) throw new Error('请先在右上角的 API 设置中保存 RunningHub API Key。');
   if (!job.file) throw new Error('请先选择一张待高清化的图片。');
   if (!validImage(job.file)) throw new Error('请选择 PNG、JPG 或 WebP 图片。');
   if (!FACTORS.includes(job.factor) || !INSTANCES.includes(job.instance)) throw new Error('请选择有效的放大倍率和运行显卡。');
@@ -456,7 +451,6 @@ document.addEventListener('keydown', event => {
   }
 });
 window.addEventListener('resize', () => { if (comparisonView.ready) fitComparison(); });
-window.addEventListener('storage', event => { if (event.key === 'runninghub_api_key') updateKeyStatus(); });
 window.addEventListener('pagehide', event => { if (event.persisted) return; if (previewUrl) URL.revokeObjectURL(previewUrl); poolUrls.forEach(url => URL.revokeObjectURL(url)); comparisonUrls.forEach(url => URL.revokeObjectURL(url)); });
-restoreConfiguration(); updateKeyStatus(); updateButton();
+restoreConfiguration(); updateButton();
 renderImagePool().catch(() => showMessage('图片池暂时无法读取；已有图片仍保存在当前浏览器中。'));

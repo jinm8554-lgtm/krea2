@@ -1,0 +1,33 @@
+# Nginx 接入示例：把 /h3-runninghub/ 反向代理到本机后端。
+# 后端默认只监听 127.0.0.1:4173；对外访问请加鉴权（示例用 HTTP Basic Auth，
+# 密码文件用 htpasswd 生成），并限制上传大小。
+#
+#   htpasswd -c /etc/nginx/.h3-runninghub-htpasswd h3user
+#
+# server {
+#     listen 443 ssl;
+#     server_name toolbox.example.com;
+#
+#     client_max_body_size 200m;
+#
+#     location = /h3-runninghub {
+#         return 308 /h3-runninghub/;
+#     }
+#
+#     location ^~ /h3-runninghub/ {
+#         auth_basic "H3 RunningHub";
+#         auth_basic_user_file /etc/nginx/.h3-runninghub-htpasswd;
+#         proxy_pass http://127.0.0.1:4173/h3-runninghub/;
+#         proxy_http_version 1.1;
+#         proxy_set_header Host $host;
+#         proxy_set_header X-Real-IP $remote_addr;
+#         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+#         proxy_set_header X-Forwarded-Proto $scheme;
+#         proxy_read_timeout 600s;
+#     }
+# }
+#
+# 注意：视频生成任务轮询较长，proxy_read_timeout 建议 ≥ 600s。
+# 数据目录备份：直接备份 H3_DATA_DIR（默认 ./data），含 config.json、
+# assets.json、tasks.json、assets/ 原文件与 outputs/ 已下载成片。
+# 恢复时停掉服务，整体拷回后重启即可。

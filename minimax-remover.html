@@ -4,23 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#121316" />
-    <title>MiniMax H3 一键消除 · RunningHub</title>
+    <title>H3 一键消除 · 八草AI创作工具箱</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./minimax-remover.css?v=20261206-cleanup" />
     <link rel="stylesheet" href="./config-actions.css" />
+    <link rel="stylesheet" href="./site-header.css?v=2" />
+    <link rel="stylesheet" href="./model-settings.css" />
   </head>
   <body class="page-remover">
+    <header class="site-header" data-current-page="remove">
+      <div class="site-header-inner">
+        <div class="site-header-top">
+          <div class="site-header-actions"><div class="settings-wrap" data-runninghub-settings></div></div>
+        </div>
+      </div>
+    </header>
     <main class="shell">
-      <header class="topbar">
-        <a class="brand" href="./index.html"><span class="brand-mark">K2</span><span>KREA 2 <i>·</i> RUNNINGHUB</span></a>
-        <div class="top-actions"><a class="back-link" href="./index.html">← 主创作台</a><a class="back-link" href="./index.html#model-settings">模型设置</a><span id="keyStatus" class="key-status">检查共享 API Key…</span></div>
-      </header>
-
       <section class="hero">
         <div><p class="eyebrow">ONE-CLICK REMOVE / WORKFLOW #2086666604021493762</p><h1>MiniMax H3，<em>一键消除画面元素。</em></h1><p>上传一张原图，说明想移除的对象或区域。生成结果会解压后存入与其他页面共用的本地图片池。</p></div>
-        <div class="workflow-card"><span>独立标签页</span><strong>MiniMax H3 一键消除</strong><small>自动共享主创作台保存的 API Key</small><b>最多同时运行 3 个任务</b></div>
+        <div class="workflow-card"><strong>MiniMax H3 一键消除</strong><b>最多同时运行 3 个任务</b></div>
       </section>
 
       <section class="workspace">
@@ -53,7 +57,10 @@
     </main>
     <template id="imageCardTemplate"><article class="image-card"><button type="button" class="image-button" title="点击放大查看"><img loading="lazy" alt="消除结果" /></button><div><span class="image-name"></span><div class="card-actions"><a class="download-image" download>下载</a><button class="delete-image" type="button">删除</button></div></div></article></template>
     <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="图片放大预览"><button id="closeLightbox" type="button" aria-label="关闭预览">×</button><img id="lightboxImage" alt="放大预览" /><p id="lightboxName"></p></div>
+    <script src="./site-header.js?v=h3-routing-1"></script>
+    <script src="./runninghub-settings.js?v=site-header-1"></script>
+    <script src="./model-settings.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-    <script src="./minimax-remover.js?v=api-settings-1"></script>
+    <script src="./minimax-remover.js?v=site-header-1"></script>
   </body>
 </html>

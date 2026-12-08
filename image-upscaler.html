@@ -4,23 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#121316" />
-    <title>图片高清化 · Kandinsky ImageSR 2.0</title>
+    <title>图片高清化 · 八草AI创作工具箱</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./image-upscaler.css?v=20261206-compare-1" />
     <link rel="stylesheet" href="./config-actions.css" />
+    <link rel="stylesheet" href="./site-header.css?v=2" />
+    <link rel="stylesheet" href="./model-settings.css" />
   </head>
   <body class="page-upscaler">
+    <header class="site-header" data-current-page="upscale">
+      <div class="site-header-inner">
+        <div class="site-header-top">
+          <div class="site-header-actions"><div class="settings-wrap" data-runninghub-settings></div></div>
+        </div>
+      </div>
+    </header>
     <main class="shell">
-      <header class="topbar">
-        <a class="brand" href="./index.html"><span class="brand-mark">K2</span><span>KREA 2 <i>·</i> RUNNINGHUB</span></a>
-        <div class="top-actions"><a class="back-link" href="./index.html">← 主创作台</a><a class="back-link" href="./anima.html">二次元生成</a><a id="keyStatus" class="key-status" href="./index.html">检查共享 API Key…</a></div>
-      </header>
-
       <section class="hero">
         <div><p class="eyebrow">IMAGE UPSCALING / KANDINSKY IMAGESR 2.0</p><h1>让细节，<em>重新清晰。</em></h1><p>上传图片，选择 2× 或 4× 高清化。完成后可直接预览、下载，并将结果保存在共享图片池。</p></div>
-        <div class="workflow-card"><span>图片高清化</span><strong>Kandinsky ImageSR 2.0</strong><small>共享主创作台的 RunningHub API Key</small><b>2× / 4× · 单张图片处理</b></div>
+        <div class="workflow-card"><span>图片高清化</span><strong>Kandinsky ImageSR 2.0</strong><b>2× / 4× · 单张图片处理</b></div>
       </section>
 
       <section class="workspace">
@@ -47,10 +51,10 @@
           <div class="result-top"><div><p class="eyebrow">OUTPUT</p><h2 id="resultTitle">高清结果</h2></div><span id="status" class="status idle">等待提交</span></div>
           <p id="taskInfo" class="task-reference hidden"></p>
           <div id="progress" class="progress hidden" role="status" aria-live="polite"><div class="orb"></div><strong id="progressTitle">正在提交任务…</strong><small id="progressDetail">连接 RunningHub 云端</small></div>
-          <div id="empty" class="empty"><div>✦</div><h3>等待细节焕新</h3><p>上传一张图片并选择放大倍率。高清结果会与主创作台共用本地图片池。</p></div>
+          <div id="empty" class="empty"><div>✦</div><h3>等待细节焕新</h3><p>上传一张图片并选择放大倍率。高清结果会与 Krea 2 共用本地图片池。</p></div>
           <div id="resultLinks" class="cloud-results hidden"><span>云端原始文件</span><div id="cloudLinks" class="cloud-links"></div></div>
           <div id="results" class="results hidden"><div class="pool-toolbar"><div><span>共享本地图片池</span><strong id="poolCount">0 张图片</strong></div><button id="clearPool" class="clear-pool" type="button">清空共享图片池</button></div><div id="poolGrid" class="pool-grid"></div></div>
-          <p class="footnote">云端结果链接有效期为 24 小时，请及时下载。图片池保存在当前浏览器中；清空共享图片池会同时影响主创作台与一键消除页面。</p>
+          <p class="footnote">云端结果链接有效期为 24 小时，请及时下载。图片池保存在当前浏览器中，清空共享图片池也会影响 Krea 2 与一键消除页面。</p>
         </aside>
       </section>
     </main>
@@ -73,7 +77,10 @@
         <footer class="comparison-footer"><span>滚轮缩放 · 拖动画面平移 · 拖动分界线对比</span><span>方向键移动分界线 · Esc 关闭</span></footer>
       </section>
     </div>
+    <script src="./site-header.js?v=h3-routing-1"></script>
+    <script src="./runninghub-settings.js?v=site-header-1"></script>
+    <script src="./model-settings.js"></script>
     <script src="./vendor/jszip.min.js"></script>
-    <script src="./image-upscaler.js?v=20261206-compare-1"></script>
+    <script src="./image-upscaler.js?v=site-header-1"></script>
   </body>
 </html>

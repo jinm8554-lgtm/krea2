@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#151515" />
+    <title>H3 人物替换 · 八草AI创作工具箱</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./model-settings.css" />
+    <link rel="stylesheet" href="./h3-character-replacement.css" />
+    <link rel="stylesheet" href="./site-header.css?v=2" />
+  </head>
+  <body class="h3-replacement">
+    <header class="site-header" data-current-page="replace">
+      <div class="site-header-inner">
+        <div class="site-header-top">
+          <div class="site-header-actions"><div class="settings-wrap" data-runninghub-settings></div></div>
+        </div>
+      </div>
+    </header>
+    <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+    <main class="shell">
+      <section class="hero">
+        <div>
+          <p class="eyebrow">海螺 H3</p>
+          <h1>视频人物<em>替换</em></h1>
+          <p class="lede">用参考图中的角色替换原视频里的人物。</p>
+        </div>
+        <div class="workflow-note">
+          <span>当前工作流</span>
+          <strong id="workflow-label">1 张参考图 · 已配置</strong>
+          <small>上传素材后由 RunningHub 处理</small>
+        </div>
+      </section>
+    <div class="workspace">
+      <form id="work-form" class="control-panel" autocomplete="off">
+        <section class="block">
+          <h2>参考素材</h2>
+          <div class="grid reference-settings">
+            <label class="field"><span>参考图张数</span><select id="reference-count">
+              <option value="1">1 张</option><option value="2">2 张</option><option value="3">3 张</option>
+              <option value="4">4 张</option><option value="5">5 张</option><option value="6">6 张</option>
+            </select></label>
+            <label class="field" id="variant-field" hidden><span id="variant-label"></span>
+              <input id="variant-id" type="text" inputmode="numeric" pattern="[0-9]{1,32}" maxlength="32" placeholder="填入对应的 RunningHub 工作流 ID" disabled>
+            </label>
+          </div>
+          <p class="hint reference-help" id="variant-help" hidden>将对应模板导入 RunningHub。如需校验，请在工作流中选择测试素材，保存后填入新 ID。<a id="variant-template" class="app-link" download>下载工作流模板</a></p>
+          <div class="assets">
+            <div class="asset">
+              <label class="file-title" for="image">参考图 1</label>
+              <label class="drop" id="image-drop">
+                <input type="file" id="image" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" required>
+                <span class="placeholder"><strong>选择图片</strong><small>PNG、JPG、WEBP</small></span>
+                <img id="image-preview" alt="参考图预览" hidden>
+              </label>
+              <p class="file-name" id="image-name">选择要换进去的角色</p>
+            </div>
+            <div class="asset">
+              <label class="file-title" for="video">原视频</label>
+              <label class="drop" id="video-drop">
+                <input type="file" id="video" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-msvideo,.mp4,.mov,.webm,.mkv,.avi" required>
+                <span class="placeholder"><strong>选择视频</strong><small>推荐 MP4</small></span>
+                <video id="video-preview" muted playsinline preload="metadata" hidden></video>
+              </label>
+              <p class="file-name" id="video-name">选择要替换人物的视频</p>
+            </div>
+          </div>
+          <div class="assets extra-references" id="extra-references" hidden></div>
+          <template id="reference-template">
+            <div class="asset" hidden>
+              <label class="file-title"></label>
+              <label class="drop">
+                <input type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" disabled>
+                <span class="placeholder"><strong>选择图片</strong><small>PNG、JPG、WEBP</small></span>
+                <img hidden>
+              </label>
+              <p class="file-name"></p>
+            </div>
+          </template>
+          <p class="hint" id="asset-hint" hidden></p>
+        </section>
+        <section class="block">
+          <h2>生成参数</h2>
+          <div class="prompt-toolbar">
+            <label for="prompt">替换提示词</label>
+            <div class="prompt-actions">
+              <button class="text-button" type="button" id="undo-polish" hidden>撤销润色</button>
+              <button class="clear-key" type="button" id="polish-prompt">润色</button>
+            </div>
+          </div>
+          <textarea id="prompt" rows="3" maxlength="4000" aria-describedby="prompt-hint" required>用 &lt;Picture 1&gt; 中的角色替换原视频里的主要人物，保留原视频的动作、镜头、环境和音频。</textarea>
+          <p class="hint" id="prompt-hint">用 &lt;Picture 1&gt;、&lt;Picture 2&gt; 引用对应参考图。留空也可润色，模型只接收文字、参考图和视频时长。</p>
+          <p class="hint api-status" id="polish-status" role="status" hidden></p>
+          <div class="field-row three">
+            <label class="field"><span>起点（秒）</span><input id="clip-start" type="number" value="0" min="0" step="0.01" required></label>
+            <label class="field"><span>最长时长（秒）</span><input id="clip-duration" type="number" value="5" min="0.25" max="15" step="0.25" required></label>
+            <label class="field"><span>成片比例</span><select id="aspect"><option value="9:16 (Portrait Widescreen)">9:16 竖屏</option><option value="16:9 (Widescreen)">16:9 横屏</option><option value="1:1 (Square)">1:1 方形</option></select></label>
+          </div>
+          <p class="hint">单次可提交最长 15 秒。工作流作者建议超过 7 秒的素材分段处理。</p>
+          <details class="advanced">
+            <summary>高级设置</summary>
+            <div class="advanced-content">
+              <div class="field-row">
+                <label class="field"><span>实例规格</span><select id="instance"><option value="default">标准 · 24 GB</option><option value="plus" selected>增强 · 48 GB</option><option value="ultra">旗舰 · 84 GB</option></select></label>
+                <label class="field"><span>随机种子</span><input id="seed" type="text" inputmode="numeric" maxlength="20" placeholder="由平台分配"></label>
+                <label class="field"><span>一采分辨率（百万像素）</span><input id="draft-megapixels" type="number" min="0.3" max="0.8" step="0.01" value="0.5" required></label>
+                <label class="field"><span>二采分辨率（百万像素）</span><input id="output-megapixels" type="number" min="0.8" max="2" step="0.01" value="1.3" required></label>
+              </div>
+              <div class="options"><label><input id="metadata" type="checkbox" checked> 写入输出元数据</label><label><input id="queue" type="checkbox"> 个人独占队列</label></div>
+            </div>
+          </details>
+        </section>
+        <section class="block credentials">
+          <button class="generate" id="run" type="submit"><span>开始生成</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" /></svg></button>
+          <p class="hint bill">任务由 RunningHub 按实际用量计费。</p>
+        </section>
+      </form>
+      <aside class="result-panel" aria-labelledby="result-heading">
+        <header class="result-top">
+          <h2 id="result-heading">生成结果</h2>
+          <span id="badge" class="status idle"><b>待提交</b></span>
+        </header>
+        <div class="screen">
+          <div class="empty-state" id="empty">
+            <div class="spark" aria-hidden="true">✦</div>
+            <h3 id="screen-title">视频预览</h3>
+            <p id="screen-message">提交任务后，成片将在这里显示。</p>
+          </div>
+          <div id="results" class="results" hidden></div>
+        </div>
+        <div class="monitor-content">
+          <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+          <div id="task-data" class="task-data" hidden>
+            <span>任务 ID</span><code id="task-id"></code><button type="button" id="copy" class="text-button">复制</button>
+          </div>
+          <p id="usage" class="hint" hidden></p>
+          <p id="expiry" class="hint" hidden>结果链接有效期为 24 小时，请及时保存。</p>
+          <details id="diagnostics" class="advanced" hidden><summary>RunningHub 错误详情</summary><pre id="diagnostic-content"></pre></details>
+          <form class="lookup" id="lookup-form" autocomplete="off">
+            <label for="lookup-id">查询已有任务</label>
+            <div class="lookup-controls"><input id="lookup-id" inputmode="numeric" pattern="[0-9]{1,32}" maxlength="32" aria-label="RunningHub 任务 ID" placeholder="输入任务 ID" required><button type="submit" id="lookup-button" class="clear-key">查询</button></div>
+          </form>
+        </div>
+      </aside>
+    </div>
+    </main>
+    <script src="./site-header.js?v=h3-routing-1"></script>
+    <script src="./runninghub-settings.js?v=site-header-1"></script>
+    <script src="./model-settings.js"></script>
+    <script type="module" src="./h3-character-replacement.js"></script>
+  </body>
+</html>
