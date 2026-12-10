@@ -3,6 +3,8 @@ import { readReferenceImage } from './h3-reference-image.js?v=instruction-inbox-
 import { initialInstruction } from './instruction-inbox-seed.js';
 
 const libraryKey = 'krea2-instruction-inbox-v1';
+const migrationKey = libraryKey + '-migrated';
+const libraryEndpoint = './h3-runninghub/api/instruction-library';
 const imageModelKey = 'krea2-instruction-inbox-image-model-v1';
 const allowedImages = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const uncategorized = '';
@@ -36,6 +38,7 @@ const copyInput = get('copyInput');
 const clearInput = get('clearInput');
 const copyResult = get('copyResult');
 const libraryStatus = get('libraryStatus');
+const libraryConnection = get('libraryConnection');
 const generationStatus = get('generationStatus');
 const resultStatus = get('resultStatus');
 const modeControls = [...document.querySelectorAll('[name="inboxMode"]')];
@@ -58,15 +61,19 @@ let imageCatalog = { address: '', models: [] };
 let imageOptionsAddress = '';
 let activeImage = null;
 let loadingCatalog = false;
+let revision = null;
+let savingLibrary = false;
+let syncingLibrary = false;
+let migrationPending = true;
 
 function notify(element, message, error = false) {
   element.textContent = message;
   element.dataset.error = String(error);
 }
 
-function readLibrary() {
+function readBrowserLibrary() {
   const stored = localStorage.getItem(libraryKey);
-  if (stored === null) return defaultLibrary;
+  if (stored === null) return null;
   const library = JSON.parse(stored);
   if (!Array.isArray(library?.entries) ||
       !library.entries.every(entry => entry && ['id', 'name', 'body'].every(key => typeof entry[key] === 'string' && entry[key].trim()))) {
@@ -83,16 +90,105 @@ function readLibrary() {
   return { categories, entries, selectedId };
 }
 
-function saveLibrary(next) {
-  localStorage.setItem(libraryKey, JSON.stringify(next));
-  library = next;
+async function requestLibrary(options = {}) {
+  const response = await fetch(libraryEndpoint, {
+    cache: 'no-store',
+    credentials: 'same-origin',
+    signal: AbortSignal.timeout(15_000),
+    ...options,
+  });
+  const data = await response.json().catch(() => null);
+  if (response.status === 409) {
+    const fresh = await requestLibrary();
+    applyServerLibrary(fresh);
+    renderLibrary();
+    throw new Error('另一台设备更新了指令库，已载入最新版本。请核对后重试。');
+  }
+  if (!response.ok || typeof data?.revision !== 'string' || !Array.isArray(data?.library?.entries)) {
+    throw new Error(data?.error || '无法连接服务器指令库，请登录站点并刷新。');
+  }
+  return data;
 }
 
-let library = defaultLibrary;
-try {
-  library = readLibrary();
-} catch {
-  notify(libraryStatus, '无法读取此浏览器中的指令库，已显示内置指令。', true);
+function applyServerLibrary(data) {
+  revision = data.revision;
+  library = data.library;
+}
+
+function readLibrary() {
+  if (revision === null || syncingLibrary || savingLibrary) throw new Error('服务器指令库正在连接或保存，请稍后重试。');
+  return library;
+}
+
+async function saveLibrary(next) {
+  readLibrary();
+  savingLibrary = true;
+  try {
+    applyServerLibrary(await requestLibrary({
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ revision, library: next }),
+    }));
+  } finally {
+    savingLibrary = false;
+  }
+}
+
+let library = { categories: [], entries: [], selectedId: null };
+
+async function syncLibrary() {
+  if (savingLibrary || syncingLibrary) return;
+  syncingLibrary = true;
+  const previousRevision = revision;
+  try {
+    const fresh = await requestLibrary();
+    if (!editor.hidden || !categoryEditor.hidden || deleteDialog.open) return;
+    applyServerLibrary(fresh);
+    if (migrationPending) {
+      let browserLibrary;
+      try {
+        if (!localStorage.getItem(migrationKey)) browserLibrary = readBrowserLibrary();
+      } catch {
+        notify(libraryStatus, '旧浏览器指令库无法读取，服务器指令库仍可使用。', true);
+      }
+      if (browserLibrary) {
+        const categories = [...new Set([...library.categories, ...browserLibrary.categories])];
+        const entries = [...library.entries];
+        const signatures = new Set(entries.map(entry => JSON.stringify([entry.name, entry.body, entry.category])));
+        const usedIds = new Set(entries.map(entry => entry.id));
+        for (const entry of browserLibrary.entries) {
+          if (entry.id === initialInstruction.id && entry.name === initialInstruction.name &&
+              entry.body === initialInstruction.body && (!entry.category || entry.category === '人物资产')) continue;
+          const signature = JSON.stringify([entry.name, entry.body, entry.category]);
+          if (signatures.has(signature)) continue;
+          const id = usedIds.has(entry.id) ? crypto.randomUUID() : entry.id;
+          entries.push({ ...entry, id });
+          usedIds.add(id);
+          signatures.add(signature);
+        }
+        if (entries.length !== library.entries.length || categories.length !== library.categories.length) {
+          applyServerLibrary(await requestLibrary({
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ revision, library: { ...library, categories, entries } }),
+          }));
+        }
+        try {
+          localStorage.setItem(migrationKey, '1');
+        } catch {
+          // Repeated merges are safe when browser storage is unavailable.
+        }
+      }
+      migrationPending = false;
+    }
+    libraryConnection.textContent = '已连接服务器指令库';
+  } catch (error) {
+    libraryConnection.textContent = revision === null ? '服务器指令库暂不可用' : '暂时无法同步服务器指令库';
+    notify(libraryStatus, error.message, true);
+  } finally {
+    syncingLibrary = false;
+    if (revision !== previousRevision) renderLibrary();
+  }
 }
 
 function categoryLabel(category) {
@@ -105,6 +201,7 @@ function activeInstruction() {
 
 function renderLibrary() {
   const { categories, entries, selectedId } = library;
+  addButton.disabled = addCategory.disabled = revision === null;
   if (visibleCategory !== uncategorized && !categories.includes(visibleCategory)) visibleCategory = currentView;
   const filters = [currentView, ...categories, uncategorized];
   categoryFilters.replaceChildren(...filters.map(category => {
@@ -127,7 +224,7 @@ function renderLibrary() {
     showCurrentCategory.textContent = current ? `查看分类 · ${categoryLabel(current.category)}` : '';
     get('currentInstructionBody').textContent = current?.body ?? '';
     empty.hidden = Boolean(current);
-    empty.textContent = entries.length
+    empty.textContent = revision === null ? '' : entries.length
       ? '请选择一个分类，再点击指令旁的「使用」。'
       : '还没有指令，点击「新建指令」添加。';
     return;
@@ -166,6 +263,7 @@ function focusInstruction(id, action) {
 }
 
 function openEditor(entry, trigger) {
+  if (savingLibrary) return;
   if (!categoryEditor.hidden) {
     notify(libraryStatus, '请先保存或取消正在编辑的分类。', true);
     categoryName.focus();
@@ -183,6 +281,7 @@ function openEditor(entry, trigger) {
 }
 
 function openCategoryEditor(category, trigger) {
+  if (savingLibrary) return;
   if (!editor.hidden) {
     notify(libraryStatus, '请先保存或取消正在编辑的指令。', true);
     nameField.focus();
@@ -197,6 +296,7 @@ function openCategoryEditor(category, trigger) {
 }
 
 function confirmDelete(type, id, name) {
+  if (savingLibrary) return;
   pendingDelete = { type, id };
   deleteDialog.returnValue = '';
   get('deleteTitle').textContent = type === 'category' ? '删除分类' : '删除指令';
@@ -207,6 +307,10 @@ function confirmDelete(type, id, name) {
 }
 
 renderLibrary();
+void syncLibrary();
+window.addEventListener('focus', () => {
+  if (editor.hidden && categoryEditor.hidden && !deleteDialog.open) void syncLibrary();
+});
 categoryFilters.addEventListener('click', event => {
   const button = event.target.closest('[data-category]');
   if (!button) return;
@@ -240,7 +344,7 @@ get('cancelCategory').addEventListener('click', () => {
 });
 get('deleteCategory').addEventListener('click', () => confirmDelete('category', visibleCategory, visibleCategory));
 
-instructionList.addEventListener('click', event => {
+instructionList.addEventListener('click', async event => {
   const button = event.target.closest('button[data-action]');
   if (!button) return;
   const entry = library.entries.find(item => item.id === button.closest('li').dataset.id);
@@ -259,7 +363,7 @@ instructionList.addEventListener('click', event => {
       return;
     }
     if (action === 'use') {
-      saveLibrary({ ...stored, selectedId: entry.id });
+      await saveLibrary({ ...stored, selectedId: entry.id });
     } else {
       const siblings = entries.filter(item => item.category === current.category);
       const index = siblings.indexOf(current);
@@ -268,17 +372,17 @@ instructionList.addEventListener('click', event => {
       const from = entries.indexOf(current);
       const to = entries.indexOf(adjacent);
       [entries[from], entries[to]] = [entries[to], entries[from]];
-      saveLibrary({ ...stored, entries });
+      await saveLibrary({ ...stored, entries });
     }
     renderLibrary();
     focusInstruction(entry.id, action);
     notify(libraryStatus, action === 'use' ? `已切换到「${current.name}」。` : '顺序已保存。');
-  } catch {
-    notify(libraryStatus, '无法保存更改，请检查浏览器是否允许此站点存储。', true);
+  } catch (error) {
+    notify(libraryStatus, error.message, true);
   }
 });
 
-deleteDialog.addEventListener('close', () => {
+deleteDialog.addEventListener('close', async () => {
   const target = pendingDelete;
   pendingDelete = null;
   if (deleteDialog.returnValue !== 'delete' || !target) return;
@@ -286,7 +390,7 @@ deleteDialog.addEventListener('close', () => {
     const stored = readLibrary();
     if (target.type === 'category') {
       const entries = stored.entries.map(entry => entry.category === target.id ? { ...entry, category: uncategorized } : entry);
-      saveLibrary({ ...stored, entries, categories: stored.categories.filter(category => category !== target.id) });
+      await saveLibrary({ ...stored, entries, categories: stored.categories.filter(category => category !== target.id) });
       if (!editor.hidden) {
         [...categoryField.options].find(option => option.value === target.id)?.remove();
         if (!categoryField.value) categoryField.value = uncategorized;
@@ -296,18 +400,18 @@ deleteDialog.addEventListener('close', () => {
     } else {
       const entries = stored.entries.filter(entry => entry.id !== target.id);
       const selectedId = stored.selectedId === target.id ? null : stored.selectedId;
-      saveLibrary({ ...stored, entries, selectedId });
+      await saveLibrary({ ...stored, entries, selectedId });
       if (editingId === target.id) editor.hidden = true;
     }
     renderLibrary();
     focusCategory();
     notify(libraryStatus, target.type === 'category' ? '分类已删除。' : '指令已删除。');
-  } catch {
-    notify(libraryStatus, '无法删除，请检查浏览器是否允许此站点存储。', true);
+  } catch (error) {
+    notify(libraryStatus, error.message, true);
   }
 });
 
-categoryEditor.addEventListener('submit', event => {
+categoryEditor.addEventListener('submit', async event => {
   event.preventDefault();
   const name = categoryName.value.trim();
   if (!name || name === '未分类' || name === '全部') {
@@ -329,18 +433,18 @@ categoryEditor.addEventListener('submit', event => {
       ? stored.categories.map(category => category === editingCategory ? name : category)
       : [...stored.categories, name];
     const entries = stored.entries.map(entry => entry.category === editingCategory ? { ...entry, category: name } : entry);
-    saveLibrary({ ...stored, categories, entries });
+    await saveLibrary({ ...stored, categories, entries });
     visibleCategory = name;
     categoryEditor.hidden = true;
     renderLibrary();
     focusCategory();
     notify(libraryStatus, '分类已保存。');
-  } catch {
-    notify(libraryStatus, '无法保存分类，请检查浏览器是否允许此站点存储。', true);
+  } catch (error) {
+    notify(libraryStatus, error.message, true);
   }
 });
 
-editor.addEventListener('submit', event => {
+editor.addEventListener('submit', async event => {
   event.preventDefault();
   const name = nameField.value.trim();
   const body = bodyField.value;
@@ -366,26 +470,18 @@ editor.addEventListener('submit', event => {
     const entries = editingId
       ? stored.entries.map(saved => saved.id === entry.id ? entry : saved)
       : [...stored.entries, entry];
-    saveLibrary({ ...stored, entries });
+    await saveLibrary({ ...stored, entries });
     if (visibleCategory !== currentView || !editingId) visibleCategory = category;
     editor.hidden = true;
     renderLibrary();
     if (visibleCategory === currentView) editCurrent.focus();
     else focusInstruction(entry.id, 'use');
     notify(libraryStatus, '指令已保存。');
-  } catch {
-    notify(libraryStatus, '无法保存指令，请检查浏览器是否允许此站点存储。', true);
+  } catch (error) {
+    notify(libraryStatus, error.message, true);
   }
 });
 window.addEventListener('storage', event => {
-  if (event.key === libraryKey || event.key === null) {
-    try {
-      library = readLibrary();
-      renderLibrary();
-    } catch {
-      notify(libraryStatus, '无法读取此浏览器中的指令库。', true);
-    }
-  }
   if (event.key === modelSettingsKey || event.key === imageModelKey || event.key === null) refreshModels();
 });
 

@@ -29,6 +29,7 @@ nextTaskId,
 saveAssets,
 saveTasks,
 } from "./store.js";
+import { loadInstructions, storeInstructions, validateInstructions } from "./instructions.js";
 import {
 extractOutputs,
 mapStatus,
@@ -243,6 +244,49 @@ return;
 }
 
 // ---- API ----
+if (pathname === `${API}/instruction-library`) {
+  res.setHeader("Cache-Control", "no-store");
+  if (publicOrigin) {
+    const relativeData = path.relative(path.join(ROOT, ".."), path.resolve(DATA_DIR));
+    if (!relativeData || (relativeData !== ".." && !relativeData.startsWith(`..${path.sep}`) && !path.isAbsolute(relativeData))) {
+      sendJson(res, 503, { error: "请将服务器指令库的数据目录配置在站点目录之外" });
+      return;
+    }
+  }
+  if (req.method === "GET") {
+    sendJson(res, 200, await loadInstructions());
+    return;
+  }
+  if (req.method !== "PUT") {
+    res.setHeader("Allow", "GET, PUT");
+    sendJson(res, 405, { error: "不支持此请求方法" });
+    return;
+  }
+  if (req.headers.origin !== origin || req.headers["content-type"]?.split(";")[0].trim() !== "application/json") {
+    sendJson(res, 403, { error: "请在当前站点提交 JSON 请求" });
+    return;
+  }
+  let data;
+  try {
+    data = JSON.parse((await readBody(req, 4 * 1024 * 1024)).toString("utf8"));
+  } catch (error) {
+    sendJson(res, error.message === "请求体过大" ? 413 : 400, { error: error.message === "请求体过大" ? "指令库超过 4 MB" : "指令库请求格式有误" });
+    return;
+  }
+  const library = validateInstructions(data?.library);
+  if (!library || typeof data?.revision !== "string") {
+    sendJson(res, 400, { error: "指令库格式有误，或指令正文过长" });
+    return;
+  }
+  const saved = await storeInstructions(data.revision, library);
+  if (!saved) {
+    sendJson(res, 409, { error: "指令库已在其他设备更新" });
+    return;
+  }
+  sendJson(res, 200, saved);
+  return;
+}
+
 if (pathname === `${API}/health` && req.method === "GET") {
 sendJson(res, 200, { ok: true, service: "h3-runninghub", mock: MOCK});
 return;
