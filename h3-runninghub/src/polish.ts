@@ -1,13 +1,15 @@
 // AI 润色：复用总站「模型调用器」的 OpenAI 兼容配置。
 // 配置只读浏览器本地存储（键 krea2-openai-compatible-caller-v1），
 // 包含 endpoint / apiKey / model；两个服务（RunningHub 与模型调用器）
-// 各用各的凭据，互不混用。润色请求由浏览器直接发往模型端点，
-// 不经过本项目后端；Key 不写入日志、任务记录与导出内容。
+// 各用各的凭据，互不混用。仅本地预览的 Magpie 请求经预览服务转发。
+// Key 不写入日志、任务记录与导出内容。
 //
 // 规则来源：提示词Skill/15-Second Edition-SKILL.md（15 秒档）与
 // 提示词Skill/30-Second Edition-SKILL.md（30 秒档）。
 // 润色只做结构化改写：保留用户原台词（逐字）、保留有效的 @图片/@视频/@音频
 // 编号、不发明不存在的素材编号、不改画幅与时长。
+
+import { modelRequestUrl } from "../../model-client.js";
 
 export const POLISH_CONFIG_KEY = "krea2-openai-compatible-caller-v1";
 export const RH_KEY = "runninghub_api_key";
@@ -57,12 +59,6 @@ export function readRhKey(): string {
 export function saveRhKey(key: string): void {
   if (key) localStorage.setItem(RH_KEY, key);
   else localStorage.removeItem(RH_KEY);
-}
-
-function chatUrl(endpoint: string): string {
-  const base = endpoint.replace(/\/+$/, "");
-  if (base.endsWith("/chat/completions")) return base;
-  return `${base}/chat/completions`;
 }
 
 const COMMON_RULES = `Hard rules:
@@ -132,7 +128,7 @@ export async function runPolish(
   }
   let res: Response;
   try {
-    res = await fetch(chatUrl(cfg.endpoint), {
+    res = await fetch(modelRequestUrl(cfg.endpoint, "chat/completions"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

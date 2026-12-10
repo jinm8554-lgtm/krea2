@@ -1,8 +1,10 @@
+import { modelRequestUrl, modelSettingsKey } from './model-client.js?v=magpie-local-1';
+
 (() => {
   const container = document.querySelector('[data-model-settings]');
   if (!container) return;
 
-  const storageKey = 'krea2-openai-compatible-caller-v1';
+  const storageKey = modelSettingsKey;
   container.innerHTML = `
     <details class="model-settings">
       <summary>模型调用器 <span>OpenAI 兼容</span></summary>
@@ -73,19 +75,21 @@
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.hash) {
       throw new Error('请输入有效的 HTTP 或 HTTPS 模型服务地址。');
     }
-    return { address, apiKey, url };
+    return { address, apiKey };
   }
 
   async function fetchModels() {
     try {
-      const { address, apiKey, url } = readConnection();
-      url.pathname = url.pathname.replace(/\/+$/, '');
-      if (!/\/models$/i.test(url.pathname)) url.pathname += '/models';
+      const { address, apiKey } = readConnection();
+      const url = modelRequestUrl(address, 'models');
       [endpoint, key, fetchButton, saveButton].forEach(control => { control.disabled = true; });
       notify('正在拉取模型…');
-      const response = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}` } });
+      const response = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}` }, credentials: 'omit', redirect: 'error' });
       const payload = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(payload?.error?.message || payload?.message || `拉取模型失败（HTTP ${response.status}）。`);
+      if (!response.ok) {
+        const detail = payload?.error?.message || payload?.message;
+        throw new Error(typeof detail === 'string' ? detail.replaceAll(apiKey, '[已隐藏]') : `拉取模型失败（HTTP ${response.status}）。`);
+      }
       const entries = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload) ? payload : [];
       const models = [...new Set(entries.map(item => typeof item === 'string' ? item : item?.id)
         .filter(id => typeof id === 'string' && id))].sort((a, b) => a.localeCompare(b));

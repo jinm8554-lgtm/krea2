@@ -8,7 +8,7 @@
       <span class="settings-icon" aria-hidden="true">⚙</span><span>API 设置</span>${modelOnly ? '' : '<i id="keyState">未设置</i>'}
     </button>
     <section id="settingsPanel" class="settings-panel hidden" aria-label="API 设置">
-      <div class="settings-title"><strong>${modelOnly ? 'AI 润色设置' : 'RunningHub API Key'}</strong><button id="closeSettings" type="button" aria-label="关闭设置">×</button></div>
+      <div class="settings-title"><strong>${modelOnly ? '通用 AI 设置' : 'RunningHub API Key'}</strong><button id="closeSettings" type="button" aria-label="关闭设置">×</button></div>
       ${modelOnly ? '' : `<label class="field api-key-field">
         <span>API Key</span>
         <div class="secret-input"><input id="apiKey" type="password" autocomplete="off" placeholder="粘贴你的 32 位 API Key" /><button id="toggleKey" type="button" aria-label="显示 API Key">显示</button></div>

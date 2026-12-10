@@ -14,7 +14,7 @@ export async function readReferenceImage(url, label) {
     drawing.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL('image/jpeg', 0.8);
   } catch {
-    throw new Error(`无法读取参考图「${label}」，请重新选择后再润色。`);
+    throw new Error(`无法读取参考图「${label}」，请重新选择。`);
   } finally {
     bitmap?.close();
   }

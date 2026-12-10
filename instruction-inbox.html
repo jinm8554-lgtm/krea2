@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#111110" />
+    <title>指令收集箱 · 八草AI创作工具箱</title>
+    <link rel="stylesheet" href="./site-header.css?v=2" />
+    <link rel="stylesheet" href="./model-settings.css" />
+    <link rel="stylesheet" href="./instruction-inbox.css?v=current-1" />
+  </head>
+  <body class="inbox-page">
+    <header class="site-header" data-current-page="instruction-inbox">
+      <div class="site-header-inner">
+        <div class="site-header-top">
+          <div class="site-header-actions"><div class="settings-wrap" data-runninghub-settings data-model-only></div></div>
+        </div>
+      </div>
+    </header>
+    <main class="inbox-shell">
+      <h1>指令收集箱</h1>
+      <section class="inbox-library" aria-labelledby="instructionLibraryTitle">
+        <div class="inbox-toolbar">
+          <h2 id="instructionLibraryTitle">指令库</h2>
+          <div class="inbox-actions">
+            <button id="newCategory" type="button" aria-controls="categoryEditor">＋ 新建分类</button>
+            <button id="newInstruction" class="inbox-add" type="button" aria-controls="instructionEditor">＋ 新建指令</button>
+          </div>
+        </div>
+        <p class="inbox-current">当前使用 <strong id="activeInstruction">未选择</strong></p>
+        <div class="inbox-category-bar">
+          <div id="categoryFilters" class="inbox-actions" role="group" aria-label="指令库标签"></div>
+          <div id="categoryActions" class="inbox-actions" hidden>
+            <button id="editCategory" type="button" aria-controls="categoryEditor">重命名分类</button>
+            <button id="deleteCategory" class="inbox-danger" type="button">删除分类</button>
+          </div>
+        </div>
+        <form id="categoryEditor" class="inbox-editor" hidden>
+          <label for="categoryName">分类名称</label>
+          <input id="categoryName" maxlength="40" required />
+          <div class="inbox-actions">
+            <button class="inbox-primary" type="submit">保存分类</button>
+            <button id="cancelCategory" type="button">取消</button>
+          </div>
+        </form>
+        <div id="currentInstructionPanel" class="inbox-current-panel" hidden>
+          <div class="inbox-actions">
+            <button id="showCurrentCategory" type="button"></button>
+            <button id="editCurrentInstruction" type="button" aria-controls="instructionEditor">编辑当前指令</button>
+          </div>
+          <details>
+            <summary>查看指令正文</summary>
+            <div id="currentInstructionBody" class="inbox-current-body" tabindex="0"></div>
+          </details>
+        </div>
+        <ul id="instructionList" class="inbox-instructions" aria-label="已保存的指令"></ul>
+        <p id="instructionEmpty" class="inbox-empty" hidden></p>
+        <form id="instructionEditor" class="inbox-editor" hidden>
+          <label for="instructionName">指令名称</label>
+          <input id="instructionName" required maxlength="80" />
+          <label for="instructionCategory">分类</label>
+          <select id="instructionCategory"></select>
+          <label for="instructionBody">指令正文</label>
+          <textarea id="instructionBody" rows="7" required></textarea>
+          <div class="inbox-actions">
+            <button class="inbox-primary" type="submit">保存指令</button>
+            <button id="cancelEdit" type="button">取消</button>
+          </div>
+        </form>
+        <p id="libraryStatus" class="inbox-status" role="status"></p>
+        <dialog id="deleteDialog" class="inbox-delete-dialog" aria-labelledby="deleteTitle" aria-describedby="deleteMessage">
+          <form method="dialog">
+            <h2 id="deleteTitle">删除指令</h2>
+            <p id="deleteMessage"></p>
+            <div class="inbox-actions">
+              <button value="cancel" autofocus>取消</button>
+              <button class="inbox-danger" value="delete">确认删除</button>
+            </div>
+          </form>
+        </dialog>
+      </section>
+      <fieldset class="inbox-modes">
+        <legend>生成模式</legend>
+        <label><input type="radio" name="inboxMode" value="text" checked /><span>生成提示词</span></label>
+        <label><input type="radio" name="inboxMode" value="image" /><span>直接出图</span></label>
+      </fieldset>
+      <div class="inbox-workspace">
+        <form id="generationForm" class="inbox-panel">
+          <div class="inbox-panel-header">
+            <h2><label for="promptInput">输入要求</label></h2>
+            <div class="inbox-actions">
+              <button id="copyInput" type="button" disabled>复制输入</button>
+              <button id="clearInput" type="button" disabled>一键清空</button>
+            </div>
+          </div>
+          <textarea id="promptInput" class="inbox-prompt" placeholder="描述需要生成的内容，也可以上传参考图片。"></textarea>
+          <div class="inbox-upload">
+            <input type="file" id="referenceFiles" accept="image/png,image/jpeg,image/webp" multiple />
+            <label for="referenceFiles">＋ 上传参考图</label>
+            <span id="referenceSummary">PNG、JPG、WebP</span>
+          </div>
+          <ul id="referenceList" class="inbox-references" aria-label="已添加的参考图" hidden></ul>
+          <div id="imageModelSettings" class="inbox-image-settings" hidden>
+            <label for="imageModel">图片模型</label>
+            <div class="inbox-actions">
+              <select id="imageModel" disabled></select>
+              <button id="loadImageModels" type="button">拉取图片模型</button>
+            </div>
+            <p id="imageModelStatus" class="inbox-status" role="status"></p>
+          </div>
+          <div class="inbox-submit">
+            <button id="generatePrompt" class="inbox-primary" type="submit">生成提示词</button>
+            <span id="modelLabel">使用通用 AI 模型</span>
+          </div>
+          <p id="generationStatus" class="inbox-status" role="status"></p>
+        </form>
+        <section class="inbox-panel inbox-output" aria-labelledby="resultTitle">
+          <div class="inbox-panel-header">
+            <h2 id="resultTitle">生成结果</h2>
+            <button id="copyResult" type="button" disabled>复制结果</button>
+          </div>
+          <textarea id="promptResult" class="inbox-prompt" aria-labelledby="resultTitle" placeholder="生成的文字会显示在这里。" readonly></textarea>
+          <div id="imageResult" class="inbox-image-result" hidden>
+            <p id="imageResultEmpty">生成的图片会显示在这里。</p>
+            <img id="generatedImage" alt="生成的图片" referrerpolicy="no-referrer" hidden />
+            <div id="imageResultActions" class="inbox-actions" hidden>
+              <button id="downloadImage" type="button">下载图片</button>
+              <a id="openImage" target="_blank" rel="noopener noreferrer" hidden>打开原图</a>
+            </div>
+          </div>
+          <p id="resultStatus" class="inbox-status" role="status"></p>
+        </section>
+      </div>
+    </main>
+    <script src="./site-header.js?v=instruction-inbox-1"></script>
+    <script src="./runninghub-settings.js?v=instruction-inbox-1"></script>
+    <script type="module" src="./model-settings.js?v=magpie-local-1"></script>
+    <template id="instructionRow">
+      <li>
+        <div class="inbox-instruction-name"><strong></strong><span></span></div>
+        <div class="inbox-actions">
+          <button type="button" data-action="use">使用</button>
+          <button type="button" data-action="up" title="上移">↑</button>
+          <button type="button" data-action="down" title="下移">↓</button>
+          <button type="button" data-action="edit">编辑</button>
+          <button type="button" data-action="delete" class="inbox-danger">删除</button>
+        </div>
+      </li>
+    </template>
+    <script type="module" src="./instruction-inbox.js?v=current-1"></script>
+  </body>
+</html>
