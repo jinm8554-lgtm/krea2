@@ -52,7 +52,7 @@ type ActiveTask = {
   recordId: number;
   taskId: string;
   workflowName: string;
-  phase: "polling" | "success" | "failed";
+  phase: "polling" | "success" | "failed" | "cancelled";
   statusText: string;
   outputs: { fileUrl: string; fileType: string; localFile: string | null; tempOnly: boolean }[];
   log: LogEntry[];
@@ -61,6 +61,19 @@ type ActiveTask = {
 
 function nowTime(): string {
   return new Date().toLocaleTimeString("zh-CN", { hour12: false });
+}
+
+const taskStatusText: Record<Task["status"], string> = {
+  created: "等待处理",
+  running: "运行中",
+  success: "生成完成",
+  failed: "生成失败",
+  cancelled: "已取消",
+  unknown: "状态未知",
+};
+
+function canCancel(row: Task): boolean {
+  return Boolean(row.rhTaskId) && ["created", "running", "unknown"].includes(row.status);
 }
 
 const DRAFT_KEY = "h3-runninghub-drafts-v1";
@@ -96,6 +109,9 @@ export function App() {
   const [tasksError, setTasksError] = useState<string | null>(null);
   const [taskSearch, setTaskSearch] = useState("");
   const [refreshingId, setRefreshingId] = useState<number | null>(null);
+  const [cancellingId, setCancellingId] = useState<number | null>(null);
+  const cancelRequest = useRef<number | null>(null);
+  const [cancelError, setCancelError] = useState<{ id: number; message: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitStep, setSubmitStep] = useState("");
 
@@ -629,7 +645,7 @@ useEffect(() => {
 if (!active || active.phase!== "polling" ||!active.taskId) return;
 let cancelled = false;
 const tick = async () => {
-if (pollBusy.current || cancelled) return;
+if (pollBusy.current || cancelled || cancelRequest.current === active.recordId) return;
 pollBusy.current = true;
 try {
 const cur = activeRef.current;
@@ -641,11 +657,14 @@ taskId: cur.taskId,
 recordId: cur.recordId,
 mock: taskIsMock,
 });
-if (cancelled) return;
+if (cancelled || cancelRequest.current === cur.recordId) return;
 const line = `状态查询 code ${st.code}: ${st.msg || "—"}${st.rhStatus? ` · ${st.rhStatus}`: ""}`;
-if (st.status === "failed") {
+if (st.status === "failed" || st.status === "cancelled") {
+const phase = st.status;
 setActive((prev) =>
-prev? {...prev, phase: "failed", statusText: `任务失败（${st.rhStatus || st.msg}）`, log: [...prev.log, { t: nowTime(), text: line}]}: prev,
+prev?.recordId === cur.recordId && prev.phase === "polling"
+  ? {...prev, phase, statusText: phase === "cancelled" ? "已取消" : `任务失败（${st.rhStatus || st.msg}）`, log: [...prev.log, { t: nowTime(), text: line}]}
+  : prev,
 );
 await reloadTasks();
 return;
@@ -657,9 +676,9 @@ taskId: cur.taskId,
 recordId: cur.recordId,
 mock: taskIsMock,
 });
-if (cancelled) return;
+if (cancelled || cancelRequest.current === cur.recordId) return;
 setActive((prev) =>
-prev
+prev?.recordId === cur.recordId && prev.phase === "polling"
 ? {
 ...prev,
 phase: "success",
@@ -678,7 +697,7 @@ await reloadTasks();
 return;
 }
 setActive((prev) =>
-prev
+prev?.recordId === cur.recordId && prev.phase === "polling"
 ? {
 ...prev,
 statusText: st.rhStatus? `RunningHub 状态：${st.rhStatus}`: "等待 RunningHub 状态…",
@@ -689,7 +708,7 @@ log: [...prev.log.slice(-29), { t: nowTime(), text: line}],
 } catch (err) {
 if (!cancelled) {
 setActive((prev) =>
-prev
+prev?.recordId === active.recordId && prev.phase === "polling"
 ? {...prev, log: [...prev.log.slice(-29), { t: nowTime(), text: `状态查询出错：${err instanceof Error? err.message: String(err)}`}]}
 : prev,
 );
@@ -707,6 +726,30 @@ clearInterval(interval);
 };
 // eslint-disable-next-line react-hooks/exhaustive-deps
 }, [active?.taskId, active?.phase]);
+
+async function cancelTask(id: number, taskId: string) {
+  if (cancelRequest.current !== null) return;
+  const key = taskId.startsWith("mock-") ? "" : readRhKey().trim();
+  if (!taskId.startsWith("mock-") && key.length < 8) {
+    setCancelError({ id, message: "请在 API 设置中填写提交任务时使用的 RunningHub API Key。" });
+    return;
+  }
+  cancelRequest.current = id;
+  setCancellingId(id);
+  setCancelError(null);
+  try {
+    const { task } = await api.cancelTask(id, key);
+    setTasks((previous) => previous.map((row) => row.id === id ? task : row));
+    setActive((previous) => previous?.recordId === id ? {
+      ...previous, phase: "cancelled", statusText: "已取消", outputs: task.outputs, log: task.log,
+    } : previous);
+  } catch (error) {
+    setCancelError({ id, message: error instanceof Error ? error.message : String(error) });
+  } finally {
+    cancelRequest.current = null;
+    setCancellingId(null);
+  }
+}
 
 async function refreshHistoryTask(row: Task) {
 const taskIsMock = Boolean(row.rhTaskId?.startsWith("mock-"));
@@ -748,8 +791,8 @@ function selectHistoryTask(row: Task) {
     recordId: row.id,
     taskId: row.rhTaskId || "",
     workflowName: row.workflowName,
-    phase: row.status === "success" ? "success" : row.status === "failed" ? "failed" : "polling",
-    statusText: row.status === "success" ? "生成完成" : row.lastMessage,
+    phase: canCancel(row) ? "polling" : row.status === "success" || row.status === "cancelled" ? row.status : "failed",
+    statusText: canCancel(row) ? row.lastMessage : taskStatusText[row.status],
     outputs: row.outputs,
     log: row.log || [],
   });
@@ -1060,7 +1103,8 @@ const selectedTask = active
               <>
                 <p>{active.workflowName}</p>
                 {active.taskId && <p className="error" style={{ color: "var(--muted)" }}>taskId {active.taskId}</p>}
-                {active.phase === "polling" && <p>每 5 秒自动查询一次状态，生成通常需要几分钟。</p>}
+                {active.phase === "polling" && <p>{cancellingId === active.recordId ? "正在等待取消回执…" : "每 5 秒自动查询一次状态，生成通常需要几分钟。"}</p>}
+                {cancelError?.id === active.recordId && <p className="error" role="status">{cancelError.message}</p>}
               </>
             )}
             {previewOutputs.length > 0 && previewOutputs.some((o) => o.tempOnly) && (
@@ -1070,6 +1114,12 @@ const selectedTask = active
               <p>成片已保存到本项目数据目录，刷新后仍可播放与下载。</p>
             )}
             <div className="job-controls">
+              {active?.phase === "polling" && active.taskId && (
+                <button type="button" className="outline" disabled={cancellingId !== null}
+                  onClick={() => void cancelTask(active.recordId, active.taskId)}>
+                  {cancellingId === active.recordId ? "正在取消…" : "取消生成"}
+                </button>
+              )}
               {previewOutputs.length > 1 && previewOutputs.map((o, i) => (
                 <a
                   key={i}
@@ -1091,7 +1141,7 @@ const selectedTask = active
               {tasks.slice(0, 4).map((row) => <button key={row.id} type="button" className="job-row"
                 aria-current={active?.recordId === row.id} onClick={() => selectHistoryTask(row)}>
                 <span>{row.shotName || row.prompt.slice(0, 45)}</span>
-                <span>{row.status === "success" ? "生成完成" : row.status === "failed" ? "生成失败" : "待完成"}</span>
+                <span>{taskStatusText[row.status]}</span>
               </button>)}
             </div>
           )}
@@ -1125,7 +1175,7 @@ const selectedTask = active
                     <span>{row.projectName || "本地项目"} / {row.shotName || "未命名镜头"} · {row.durationSec}s</span>
                     <span>
                       <span className={`status-dot ${row.status}`} />
-                      {row.status === "success" ? "已完成" : row.status === "failed" ? "失败" : row.status === "running" || row.status === "created" ? "运行中" : "未知"}
+                      {taskStatusText[row.status]}
                     </span>
                   </button>
                   <p className="microcopy" style={{ marginTop: 4 }}>{row.prompt.slice(0, 120)}{row.prompt.length > 120 ? "…" : ""}</p>
@@ -1136,7 +1186,13 @@ const selectedTask = active
                   {row.lastMessage && <p className="microcopy">RunningHub：{row.lastMessage}</p>}
                   <div className="job-controls">
                     <button type="button" className="flat" onClick={() => restoreTask(row)}>恢复提示词与参数</button>
-                    {row.rhTaskId && row.status !== "success" && (
+                    {canCancel(row) && (
+                      <button type="button" className="flat" disabled={cancellingId !== null}
+                        onClick={() => void cancelTask(row.id, row.rhTaskId!)}>
+                        {cancellingId === row.id ? "正在取消…" : "取消生成"}
+                      </button>
+                    )}
+                    {row.rhTaskId && row.status !== "success" && row.status !== "cancelled" && (
                       <button
                         type="button"
                         className="flat"
@@ -1159,6 +1215,7 @@ const selectedTask = active
                       </a>
                     ))}
                   </div>
+                  {cancelError?.id === row.id && <p className="error" role="status">{cancelError.message}</p>}
                 </div>
               ))}
             </div>

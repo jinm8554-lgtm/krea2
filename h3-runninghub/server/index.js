@@ -25,14 +25,14 @@ getConfig,
 setConfig,
 listAssets,
 listTasks,
-nextTaskId,
 saveAssets,
-saveTasks,
+updateTasks,
 } from "./store.js";
 import { loadInstructions, storeInstructions, validateInstructions } from "./instructions.js";
 import {
 extractOutputs,
 mapStatus,
+mockCancel,
 mockCreate,
 mockOutputs,
 mockStatus,
@@ -54,6 +54,7 @@ if (publicOrigin && (publicOrigin.protocol !== "https:" || publicOrigin.href !==
   throw new Error("H3_RUNNINGHUB_PUBLIC_ORIGIN 必须是完整的 HTTPS 站点源");
 }
 const MOCK = process.env.RH_MOCK === "1";
+const cancellingTasks = new Set();
 
 const MIME = {
 ".html": "text/html; charset=utf-8",
@@ -493,8 +494,8 @@ if (typeof d.taskId === "string" && d.taskId) taskId = d.taskId;
 else if (typeof d.taskId === "number") taskId = String(d.taskId);
 }
 const ok = env.code === 0 && taskId!= null;
-const tasks = await listTasks();
-const id = await nextTaskId(tasks);
+const id = await updateTasks((tasks) => {
+const id = tasks.reduce((max, task) => Math.max(max, task.id || 0), 0) + 1;
 const now = new Date().toISOString();
 const row = {
 id,
@@ -522,25 +523,30 @@ createdAt: now,
 updatedAt: now,
 };
 tasks.push(row);
-await saveTasks(tasks);
+return id;
+});
 sendJson(res, 200, { recordId: id, code: env.code, msg: env.msg, taskId, raw: (env.raw || "").slice(0, 4000)});
 return;
 }
 
 async function queryStatus(apiKey, taskId, recordId, useMock) {
+const cancelled = { code: 0, msg: "任务已取消", rhStatus: "CANCEL", status: "cancelled", raw: "" };
+const findRecord = (tasks) => tasks.find((row) => row.id === recordId && row.rhTaskId === taskId);
+if (recordId != null && findRecord(await listTasks())?.status === "cancelled") return cancelled;
 const env = useMock? mockStatus(taskId): await rhPost("/task/openapi/status", { apiKey, taskId});
 const rhStatus = typeof env.data === "string"? env.data: "";
 const status = env.code === 0? mapStatus(rhStatus): "unknown";
 if (recordId!= null) {
-const tasks = await listTasks();
-const row = tasks.find((t) => t.id === recordId);
-if (row) {
-row.status = status === "unknown"? "running": status;
+const saved = await updateTasks((tasks) => {
+const row = findRecord(tasks);
+if (!row || row.status === "cancelled") return;
+if (status !== "unknown") row.status = status;
 row.lastMessage = `code ${env.code}: ${env.msg}${rhStatus? ` · ${rhStatus}`: ""}`;
 row.updatedAt = new Date().toISOString();
 row.log = [...(row.log || []), { t: row.updatedAt, text: `状态查询 code ${env.code}: ${env.msg || "—"}${rhStatus? ` · ${rhStatus}`: ""}`}].slice(-50);
-await saveTasks(tasks);
-}
+return row;
+});
+if (!saved && findRecord(await listTasks())?.status === "cancelled") return cancelled;
 }
 return { code: env.code, msg: env.msg, rhStatus, status, raw: (env.raw || "").slice(0, 4000)};
 }
@@ -569,15 +575,16 @@ const env = useMock? mockOutputs(String(body.taskId)): await rhPost("/task/opena
 let outputs = env.code === 0? extractOutputs(env.data): [];
 if (body.recordId!= null && outputs.length > 0 &&!useMock) {
 outputs = await downloadOutputs(body.recordId, outputs);
-const tasks = await listTasks();
-const row = tasks.find((t) => t.id === body.recordId);
-if (row) {
+const saved = await updateTasks((tasks) => {
+const row = tasks.find((t) => t.id === body.recordId && t.rhTaskId === String(body.taskId));
+if (!row || row.status === "cancelled") return;
 row.status = "success";
 row.outputs = outputs;
 row.lastMessage = `code ${env.code}: ${env.msg}`;
 row.updatedAt = new Date().toISOString();
-await saveTasks(tasks);
-}
+return row;
+});
+if (!saved) outputs = [];
 }
 sendJson(res, 200, { code: env.code, msg: env.msg, outputs, raw: (env.raw || "").slice(0, 4000)});
 return;
@@ -599,6 +606,51 @@ return;
 }
 sendJson(res, 200, { task: publicTask(row)});
 return;
+}
+
+const cancelMatch = pathname.match(/^\/h3-runninghub\/api\/tasks\/(\d+)\/cancel$/);
+if (cancelMatch && req.method === "POST") {
+  const recordId = Number(cancelMatch[1]);
+  const body = await readJsonBody(req);
+  if (cancellingTasks.has(recordId)) {
+    return sendJson(res, 409, { error: "取消请求正在处理" });
+  }
+  cancellingTasks.add(recordId);
+  try {
+    const row = (await listTasks()).find((task) => task.id === recordId);
+    if (!row?.rhTaskId) return sendJson(res, 404, { error: "任务不存在或尚无 RunningHub 任务编号" });
+    if (row.status === "cancelled") return sendJson(res, 200, { task: publicTask(row) });
+    if (["success", "failed"].includes(row.status)) return sendJson(res, 409, { error: "任务已结束，无法取消" });
+
+    const apiKey = String(body.apiKey || "").trim();
+    const isMock = row.rhTaskId.startsWith("mock-");
+    if (!isMock && MOCK) return sendJson(res, 409, { error: "模拟模式无法取消真实任务" });
+    if (!isMock && apiKey.length < 8) return sendJson(res, 400, { error: "请填写提交任务时使用的 RunningHub API Key" });
+    const result = isMock ? mockCancel(row.rhTaskId) : await rhPost("/task/openapi/cancel", {
+      apiKey, taskId: row.rhTaskId,
+    }, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(20_000),
+      requireSuccess: true,
+    });
+    if (result.code !== 0) {
+      const error = result.code === -2
+        ? "未收到 RunningHub 的取消回执，请刷新任务状态后重试"
+        : `RunningHub 未确认取消（代码 ${result.code}），请刷新任务状态`;
+      return sendJson(res, 409, { error });
+    }
+    const task = await updateTasks((tasks) => {
+      const current = tasks.find((item) => item.id === recordId);
+      current.status = "cancelled";
+      current.updatedAt = new Date().toISOString();
+      current.lastMessage = isMock ? "模拟任务已取消" : "RunningHub 已确认取消";
+      current.log = [...(current.log || []), { t: current.updatedAt, text: current.lastMessage }].slice(-50);
+      return current;
+    });
+    return sendJson(res, 200, { task: publicTask(task) });
+  } finally {
+    cancellingTasks.delete(recordId);
+  }
 }
 
 const refreshMatch = pathname.match(/^\/h3-runninghub\/api\/tasks\/(\d+)\/refresh$/);
@@ -624,14 +676,15 @@ const env = useMock? mockOutputs(row.rhTaskId): await rhPost("/task/openapi/outp
 if (env.code === 0) {
 outputs = extractOutputs(env.data);
 if (outputs.length > 0 &&!useMock) outputs = await downloadOutputs(recordId, outputs);
-const tasks2 = await listTasks();
+const saved = await updateTasks((tasks2) => {
 const row2 = tasks2.find((t) => t.id === recordId);
-if (row2) {
+if (!row2 || row2.status === "cancelled") return;
 row2.outputs = outputs;
 row2.status = "success";
 row2.updatedAt = new Date().toISOString();
-await saveTasks(tasks2);
-}
+return row2;
+});
+if (!saved) outputs = [];
 }
 }
 sendJson(res, 200, { status: st, outputs});

@@ -93,7 +93,8 @@ if (remoteIdColumn.type !== 'TEXT') {
 }
 
 let session = null;
-const busy = new Set();
+const busy = new Map();
+const cancelling = new Set();
 const uploads = new Map();
 const now = () => Date.now();
 const cardFingerprint = (card) => createHash('sha256').update(card).digest('hex');
@@ -202,6 +203,11 @@ async function advance(record, active) {
       }
     }
     const payload = record.upstream ? JSON.parse(record.upstream) : await prepareUpstream(record, active);
+    if (!record.upstream && cancelling.has(record.id)) {
+      db.prepare('UPDATE jobs SET status = ?, progress = ?, error = ? WHERE id = ?')
+        .run('cancelled', '', '', record.id);
+      return;
+    }
     acceptRemote(record.id, await active.client.submit(record.id, payload));
   } catch (error) {
     const message = error.status ? error.message : '与 ReelBox 的连接中断，正在重试';
@@ -225,10 +231,10 @@ function tick() {
       ORDER BY next_at, created_at LIMIT 12`).all(active.fingerprint, now());
   for (const record of due) {
     if (busy.size >= 3) break;
-    if (busy.has(record.id)) continue;
-    busy.add(record.id);
-    void advance(record, active).catch((error) => console.error('任务调度失败', error.message))
+    if (busy.has(record.id) || cancelling.has(record.id)) continue;
+    const operation = advance(record, active).catch((error) => console.error('任务调度失败', error.message))
       .finally(() => busy.delete(record.id));
+    busy.set(record.id, operation);
   }
 }
 
@@ -482,17 +488,38 @@ const server = createServer(async (req, res) => {
         return await fileResponse(req, res, join(videoDir, `${id}.mp4`), 'video/mp4', attachment);
       }
       if (action === 'cancel' && method === 'POST') {
-        if (job.status === 'local' && !busy.has(id)) {
-          db.prepare('UPDATE jobs SET status = ?, progress = ? WHERE id = ?').run('cancelled', '', id);
-        } else {
-          if (job.status !== 'pending') throw new ApiError('排队中的任务才可以撤回', 409);
-          if (busy.has(id)) throw new ApiError('任务正在更新，请稍后再试', 409);
-          if (session?.fingerprint !== job.card) throw new ApiError('请先连接提交这单时使用的卡密', 401);
-          busy.add(id);
-          try { acceptRemote(id, await session.client.cancel(job.remote_id)); }
-          finally { busy.delete(id); }
+        if (job.status === 'cancelled') return send(res, 200, { job: jobView(job) });
+        if (cancelling.has(id)) throw new ApiError('取消请求正在处理', 409);
+        cancelling.add(id);
+        try {
+          await busy.get(id);
+          let current = jobById(id);
+          if (current.status === 'local') {
+            db.prepare('UPDATE jobs SET status = ?, progress = ?, error = ? WHERE id = ?')
+              .run('cancelled', '', '', id);
+          } else if (current.status !== 'cancelled') {
+            if (!['submitting', 'pending', 'running'].includes(current.status)) {
+              throw new ApiError('任务已结束，无法取消', 409);
+            }
+            const active = session;
+            if (active?.fingerprint !== current.card) throw new ApiError('请先连接提交这单时使用的卡密', 401);
+            if (!current.remote_id) {
+              const remote = await active.client.find(id);
+              if (!remote) throw new ApiError('还未拿到 ReelBox 任务编号，请稍后再试', 409);
+              acceptRemote(id, remote);
+              current = jobById(id);
+            }
+            if (['pending', 'running'].includes(current.status)) {
+              acceptRemote(id, await active.client.cancel(current.remote_id));
+            }
+            if (jobById(id).status !== 'cancelled') {
+              throw new ApiError('ReelBox 未确认取消，请查看任务状态', 409);
+            }
+          }
+          return send(res, 200, { job: jobView(jobById(id)) });
+        } finally {
+          cancelling.delete(id);
         }
-        return send(res, 200, { job: jobView(jobById(id)) });
       }
       if (action === 'redownload' && method === 'POST') {
         if (job.status !== 'done' || job.saved) throw new ApiError('此任务无需重新下载', 409);

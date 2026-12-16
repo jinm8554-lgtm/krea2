@@ -15,7 +15,7 @@ const categories = {
 };
 const statusNames = {
   local: '等待提交', submitting: '正在提交', pending: '排队中', running: '出片中',
-  done: '出片完成', cancelled: '已撤回', failed: '生成失败', rejected: '提交失败',
+  done: '出片完成', cancelled: '已取消', failed: '生成失败', rejected: '提交失败',
 };
 const draftKey = 'h3-workbench-draft-v1';
 const pendingKey = 'h3-workbench-pending-v1';
@@ -36,6 +36,7 @@ let connected = false;
 let assets = new Map();
 let jobs = [];
 let selectedJob = null;
+const cancellingJobs = new Set();
 let openAsset = null;
 let libraryCategory = 'character';
 let assetToDelete = null;
@@ -676,16 +677,37 @@ function renderPreview() {
   if (note) details.append(node('p', { class: 'error', text: note }));
   if (!job.connected && !job.saved && !['failed', 'rejected', 'cancelled'].includes(job.status)) details.append(node('p', { text: '重新连接提交这单时的卡密，即可继续跟踪任务' }));
   const controls = [button('载入此版提示词', () => restoreJob(job))];
-  if (['local', 'pending'].includes(job.status)) controls.push(button('撤回排队', () => jobAction(job, 'cancel')));
+  if (['local', 'submitting', 'pending', 'running'].includes(job.status)) {
+    const pending = cancellingJobs.has(job.id);
+    controls.push(button(pending ? '正在取消…' : '取消生成', () => jobAction(job, 'cancel'), { disabled: pending }));
+  }
   if (job.status === 'done' && job.downloadError) controls.push(button('重新下载', () => jobAction(job, 'redownload')));
   details.append(node('div', { class: 'job-controls' }, controls));
 }
 
 async function jobAction(job, action) {
+  if (action === 'cancel') {
+    if (cancellingJobs.has(job.id)) return;
+    cancellingJobs.add(job.id);
+    renderPreview();
+  }
   try {
-    await api(`/jobs/${job.id}/${action}`, { method: 'POST' });
+    const result = await api(`/jobs/${job.id}/${action}`, { method: 'POST' });
+    if (action === 'cancel') {
+      jobs = jobs.map((row) => row.id === job.id ? result.job : row);
+      digest = '';
+      renderPreview();
+      renderHistory();
+      alertUser('生成已取消');
+    }
     await syncJobs();
   } catch (error) { alertUser(error.message); }
+  finally {
+    if (action === 'cancel') {
+      cancellingJobs.delete(job.id);
+      renderPreview();
+    }
+  }
 }
 
 function restoreJob(job) {

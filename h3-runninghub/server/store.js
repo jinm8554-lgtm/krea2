@@ -67,10 +67,15 @@ export async function listTasks() {
   return readJson(tasksFile(), []);
 }
 
-export async function saveTasks(list) {
-  await writeJson(tasksFile(), list);
-}
+let pendingTaskWrite = Promise.resolve();
 
-export async function nextTaskId(tasks) {
-  return tasks.reduce((m, t) => Math.max(m, t.id || 0), 0) + 1;
+export function updateTasks(update) {
+  const operation = pendingTaskWrite.then(async () => {
+    const tasks = await listTasks();
+    const result = update(tasks);
+    if (result !== undefined) await writeJson(tasksFile(), tasks);
+    return result;
+  });
+  pendingTaskWrite = operation.catch(() => {});
+  return operation;
 }

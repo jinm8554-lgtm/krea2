@@ -5,15 +5,19 @@
 
 const RH_BASE = "https://www.runninghub.ai";
 
-export async function rhPost(path, body) {
+export async function rhPost(path, body, options = {}) {
   let raw = "";
   try {
     const res = await fetch(`${RH_BASE}${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...options.headers },
       body: JSON.stringify(body),
+      signal: options.signal,
     });
     raw = await res.text();
+    if (options.requireSuccess && !res.ok) {
+      return { code: res.status, msg: `RunningHub 返回 HTTP ${res.status}`, data: null, raw: "" };
+    }
   } catch (err) {
     return {
       code: -2,
@@ -86,6 +90,7 @@ export function mapStatus(rhStatus) {
   const s = String(rhStatus || "").toUpperCase();
   if (s === "SUCCESS") return "success";
   if (s === "FAILED" || s === "FAIL" || s === "ERROR") return "failed";
+  if (s === "CANCEL" || s === "CANCELLED" || s === "CANCELED") return "cancelled";
   if (s === "RUNNING" || s === "QUEUED" || s === "PENDING" || s === "CREATE") return "running";
   return "unknown";
 }
@@ -108,14 +113,20 @@ export function mockCreate(workflowId) {
 export function mockStatus(taskId) {
   const st = mockState.get(taskId);
   if (!st) return { code: 806, msg: "模拟任务不存在", data: null, raw: "" };
-  st.polls += 1;
-  const done = st.polls >= 2;
+  const status = st.cancelled ? "CANCEL" : ++st.polls >= 2 ? "SUCCESS" : "RUNNING";
   return {
     code: 0,
     msg: "模拟模式",
-    data: done ? "SUCCESS" : "RUNNING",
-    raw: JSON.stringify({ code: 0, data: done ? "SUCCESS" : "RUNNING" }),
+    data: status,
+    raw: JSON.stringify({ code: 0, data: status }),
   };
+}
+
+export function mockCancel(taskId) {
+  const task = mockState.get(taskId);
+  if (task?.polls >= 2) return { code: 409 };
+  if (task) task.cancelled = true;
+  return { code: 0 };
 }
 
 export function mockOutputs(taskId) {

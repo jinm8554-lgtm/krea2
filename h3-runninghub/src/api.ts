@@ -41,6 +41,8 @@ export type TaskOutput = {
   tempOnly: boolean;
 };
 
+export type TaskStatus = "created" | "running" | "success" | "failed" | "cancelled" | "unknown";
+
 export type Task = {
   id: number;
   workflowId: string;
@@ -51,7 +53,7 @@ export type Task = {
   durationSec: number;
   aspect: string;
   megapixels: string;
-  status: "created" | "running" | "success" | "failed" | "unknown";
+  status: TaskStatus;
   outputs: TaskOutput[];
   nodeInfoList: { nodeId: string; fieldName: string; fieldValue: string }[];
   assetIds: string[];
@@ -127,7 +129,7 @@ export const api = {
       code: number;
       msg: string;
       rhStatus: string;
-      status: "created" | "running" | "success" | "failed" | "unknown";
+      status: TaskStatus;
       raw: string;
     }>(`/rh/status`, body),
   rhOutputs: (body: { apiKey: string; taskId: string; recordId?: number; mock?: boolean }) =>
@@ -137,6 +139,7 @@ export const api = {
     ),
   listTasks: () => call<{ tasks: Task[] }>(`/tasks`),
   getTask: (id: number) => call<{ task: Task }>(`/tasks/${id}`),
+  cancelTask: (id: number, apiKey: string) => call<{ task: Task }>(`/tasks/${id}/cancel`, { apiKey }),
   refreshTask: (id: number, body: { apiKey: string; mock?: boolean }) =>
     call<{
       status: { status: string };
