@@ -94,10 +94,13 @@ async function requestLibrary(options = {}) {
   const response = await fetch(libraryEndpoint, {
     cache: 'no-store',
     credentials: 'same-origin',
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(120_000),
     ...options,
   });
   const data = await response.json().catch(() => null);
+  if (response.status === 413) {
+    throw new Error(data?.error || '指令库总大小超过了服务器允许的请求大小。');
+  }
   if (response.status === 409) {
     const fresh = await requestLibrary();
     applyServerLibrary(fresh);

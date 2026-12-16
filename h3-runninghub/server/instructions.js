@@ -26,7 +26,7 @@ export function validateInstructions(input) {
   const entries = [];
   for (const entry of input.entries) {
     if (!validText(entry?.id, 100) || ids.has(entry.id) ||
-        !validText(entry.name, 80) || !validText(entry.body, 100_000) ||
+        !validText(entry.name, 80) || typeof entry.body !== "string" || !entry.body.trim() ||
         typeof entry.category !== "string" || (entry.category && !categories.has(entry.category))) return null;
     ids.add(entry.id);
     entries.push({ id: entry.id, name: entry.name.trim(), body: entry.body, category: entry.category });

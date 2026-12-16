@@ -51,6 +51,10 @@ location ^~ /h3-video-workbench/ {
 
 部署时运行 `node h3-runninghub/server/index.js`，设置 `H3_RUNNINGHUB_PUBLIC_ORIGIN` 为站点的 HTTPS 源，将 `H3_RUNNINGHUB_DATA_DIR` 指向静态目录之外。按 [Nginx 示例](h3-runninghub/nginx.conf.example) 保留 URI 前缀并对整段路径启用鉴权，主站根目录继续提供 `/site-header.js`。前端产物随项目提供。修改源码后，在 `h3-runninghub/` 运行 `npm ci` 和 `npm run build` 更新产物。
 
+## 指令收集箱
+
+服务器按整库 JSON 请求的字节数计算容量，默认 64 MiB。`H3_INSTRUCTION_LIBRARY_LIMIT_MIB` 可设为 1 至 200 的整数。部署时请让 `/h3-runninghub/` 的 Nginx `client_max_body_size` 至少达到该值，并重启 RunningHub 工作台后端使设置生效。
+
 ## 图片高清化
 
 打开“图片高清化”（`image-upscaler.html`），上传 PNG、JPG 或 WebP 图片，选择 2× 或 4× 倍率后提交。默认倍率为 4×，使用共享的 RunningHub API Key。结果可直接下载，也会存入与 Krea 2、一键消除共用的本地图片池。

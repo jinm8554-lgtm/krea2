@@ -78,6 +78,12 @@ const MIME = {
 
 const MAX_JSON_BYTES = 32 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
+const instructionLibraryMiB = Number(process.env.H3_INSTRUCTION_LIBRARY_LIMIT_MIB ?? 64);
+if (!Number.isSafeInteger(instructionLibraryMiB) || instructionLibraryMiB < 1 ||
+    instructionLibraryMiB > MAX_UPLOAD_BYTES / (1024 * 1024)) {
+  throw new Error("H3_INSTRUCTION_LIBRARY_LIMIT_MIB 必须是 1 至 200 的整数");
+}
+const instructionLibraryMaxBytes = instructionLibraryMiB * 1024 * 1024;
 
 function sendJson(res, status, obj) {
 const body = JSON.stringify(obj);
@@ -93,14 +99,22 @@ res.writeHead(status, { "Content-Type": type, "Content-Length": Buffer.byteLengt
 res.end(text);
 }
 
-async function readBody(req, limit) {
+async function readBody(req, limit, { drainOversized = false } = {}) {
 const chunks = [];
 let size = 0;
+let oversized = drainOversized && Number(req.headers["content-length"]) > limit;
 for await (const chunk of req) {
 size += chunk.length;
-if (size > limit) throw new Error("请求体过大");
+if (!oversized && size > limit) {
+if (!drainOversized) throw new Error("请求体过大");
+// Release the buffered data and finish receiving before returning HTTP 413.
+chunks.length = 0;
+oversized = true;
+}
+if (oversized) continue;
 chunks.push(chunk);
 }
+if (oversized) throw new Error("请求体过大");
 return Buffer.concat(chunks);
 }
 
@@ -268,14 +282,18 @@ if (pathname === `${API}/instruction-library`) {
   }
   let data;
   try {
-    data = JSON.parse((await readBody(req, 4 * 1024 * 1024)).toString("utf8"));
+    const body = await readBody(req, instructionLibraryMaxBytes, { drainOversized: true });
+    data = JSON.parse(body.toString("utf8"));
   } catch (error) {
-    sendJson(res, error.message === "请求体过大" ? 413 : 400, { error: error.message === "请求体过大" ? "指令库超过 4 MB" : "指令库请求格式有误" });
+    if (error.message === "请求体过大") {
+      sendJson(res, 413, { error: `指令库总大小超过服务器上限（${instructionLibraryMiB} MiB）` });
+    }
+    else sendJson(res, 400, { error: "指令库请求格式有误" });
     return;
   }
   const library = validateInstructions(data?.library);
   if (!library || typeof data?.revision !== "string") {
-    sendJson(res, 400, { error: "指令库格式有误，或指令正文过长" });
+    sendJson(res, 400, { error: "指令库格式有误" });
     return;
   }
   const saved = await storeInstructions(data.revision, library);
