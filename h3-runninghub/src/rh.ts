@@ -44,18 +44,17 @@ export const SLOT_LIMITS = {
 
 const YZ_ASPECT_LABEL: Record<Aspect, string> = {
   "16:9": "16:9 (Widescreen)",
-  "9:16": "9:16 (Portrait)",
+  "9:16": "9:16 (Portrait Widescreen)",
   "1:1": "1:1 (Square)",
   "4:3": "4:3 (Standard)",
-  "3:4": "3:4 (Portrait)",
+  "3:4": "3:4 (Portrait Standard)",
 };
 
-const MC_RESOLUTION: Record<Aspect, string> = {
+const MC_RESOLUTION: Partial<Record<Aspect, string>> = {
   "16:9": "1344 x 768 (16:9)",
   "9:16": "768 x 1344 (9:16)",
-  "1:1": "1024 x 1024 (1:1)",
-  "4:3": "1152 x 864 (4:3)",
-  "3:4": "864 x 1152 (3:4)",
+  "4:3": "1024 x 768 (4:3)",
+  "3:4": "768 x 1024 (3:4)",
 };
 
 // 图像槽按「图像1–9」在 JSON 里的接线顺序（SetNode 指向的 LoadImage）。
@@ -188,7 +187,12 @@ export function buildMcNodeInfo(args: {
   };
   return [
     { nodeId: "37", fieldName: "track_data", fieldValue: JSON.stringify(trackData) },
-    { nodeId: "37", fieldName: "resolution", fieldValue: MC_RESOLUTION[args.aspect] },
+    { nodeId: "37", fieldName: "resolution", fieldValue: MC_RESOLUTION[args.aspect] || "width x height (custom)" },
+    { nodeId: "37", fieldName: "resolution.resize_method", fieldValue: "crop" },
+    ...(args.aspect === "1:1" ? [
+      { nodeId: "37", fieldName: "resolution.width", fieldValue: "1024" },
+      { nodeId: "37", fieldName: "resolution.height", fieldValue: "1024" },
+    ] : []),
     { nodeId: "15", fieldName: "segment_count", fieldValue: String(segCount) },
   ];
 }

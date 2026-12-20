@@ -623,6 +623,7 @@ function wireEditor(editor, index) {
 }
 
 function status(job) {
+  if (job.outputDeleted) return '成片已删除';
   if (job.saved) return '已保存';
   if (job.status === 'done') return job.downloadError ? '下载待重试' : '正在保存';
   return statusNames[job.status] ?? job.status;
@@ -675,7 +676,7 @@ function renderPreview() {
   details.append(node('p', { text: `${job.draft.project} / ${job.draft.shot}${job.remoteId ? ` · #${job.remoteId}` : ''}` }));
   if (job.progress && !job.saved && !['failed', 'rejected', 'cancelled'].includes(job.status)) details.append(node('p', { text: job.progress }));
   if (note) details.append(node('p', { class: 'error', text: note }));
-  if (!job.connected && !job.saved && !['failed', 'rejected', 'cancelled'].includes(job.status)) details.append(node('p', { text: '重新连接提交这单时的卡密，即可继续跟踪任务' }));
+  if (!job.outputDeleted && !job.connected && !job.saved && !['failed', 'rejected', 'cancelled'].includes(job.status)) details.append(node('p', { text: '重新连接提交这单时的卡密，即可继续跟踪任务' }));
   const controls = [button('载入此版提示词', () => restoreJob(job))];
   if (['local', 'submitting', 'pending', 'running'].includes(job.status)) {
     const pending = cancellingJobs.has(job.id);

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#131312" />
+    <title>资源管理 · 八草AI创作工具箱</title>
+    <link rel="stylesheet" href="./site-header.css?v=2" />
+    <link rel="stylesheet" href="./resources.css" />
+  </head>
+  <body>
+    <header class="site-header" data-current-page="resources">
+      <div class="site-header-inner">
+        <div class="site-header-top">
+          <div class="site-header-actions"></div>
+        </div>
+      </div>
+    </header>
+    <main class="resource-shell">
+      <div class="resource-heading">
+        <div><h1>资源管理</h1><p>统一管理服务器素材、生成成片及当前浏览器图片池。</p></div>
+        <button id="refresh" class="primary" type="button">刷新资源</button>
+      </div>
+      <div class="totals" aria-label="存储统计">
+        <button class="total" data-storage="all" aria-pressed="true"><span>全部资源</span><strong id="totalCount">—</strong><small id="totalSize">正在读取</small></button>
+        <button class="total" data-storage="reelbox" aria-pressed="false"><span>ReelBox · 服务器</span><strong id="reelboxSize">—</strong><small id="reelboxCount"></small></button>
+        <button class="total" data-storage="runninghub" aria-pressed="false"><span>RunningHub · 服务器</span><strong id="runninghubSize">—</strong><small id="runninghubCount"></small></button>
+        <button class="total" data-storage="browser" aria-pressed="false"><span>当前浏览器 · 图片池</span><strong id="browserSize">—</strong><small id="browserCount"></small></button>
+      </div>
+      <section class="resource-panel" aria-label="资源列表">
+        <div class="toolbar">
+          <div id="types" class="pills" role="group" aria-label="资源类型">
+            <button data-type="all" aria-pressed="true">全部</button>
+            <button data-type="upload" aria-pressed="false">上传素材</button>
+            <button data-type="generated" aria-pressed="false">生成结果</button>
+          </div>
+          <label class="search"><input id="query" type="search" placeholder="搜索名称、项目或来源" aria-label="搜索资源" /></label>
+        </div>
+        <div class="filters">
+          <div id="categories" class="pills" role="group" aria-label="资源分类"></div>
+          <label class="sort">排序
+            <select id="sort"><option value="new">最新优先</option><option value="large">占用最大</option><option value="old">最早优先</option><option value="name">名称</option></select>
+          </label>
+        </div>
+        <div id="status" class="status" role="status"></div>
+        <div class="selection-bar">
+          <label><input id="selectPage" type="checkbox" /> 全选本页</label>
+          <span id="selectionCount">已选 0 项</span>
+          <button id="deleteSelected" class="danger" disabled>删除所选</button>
+          <span id="shownCount" class="shown"></span>
+        </div>
+        <div id="resourceList" class="resource-list"></div>
+        <div class="pagination">
+          <button id="prev" disabled>上一页</button><span id="pageInfo">1 / 1</span><button id="next" disabled>下一页</button>
+        </div>
+      </section>
+      <p class="footnote">容量统计为资源文件实际大小。临时预览及未成功下载的云端成片不会计入。此处删除服务器资源将同步到对应工作台，正在使用的素材受到保护。第三方平台的文件仍由平台管理。</p>
+    </main>
+    <dialog id="previewDialog" class="resource-dialog">
+      <div class="dialog-title"><div><h2 id="previewTitle"></h2><p id="previewMeta"></p></div><button id="closePreview" class="close" aria-label="关闭预览">×</button></div>
+      <div id="previewMedia" class="preview-media"></div>
+      <div id="previewActions" class="dialog-actions"></div>
+    </dialog>
+    <dialog id="deleteDialog" class="resource-dialog confirm-dialog">
+      <form method="dialog">
+        <h2>删除资源</h2>
+        <p id="deleteMessage"></p>
+        <div class="dialog-actions"><button value="cancel" autofocus>取消</button><button class="danger" value="confirm">确认删除</button></div>
+      </form>
+    </dialog>
+    <script src="./site-header.js?v=resources-1"></script>
+    <script type="module" src="./resources.js"></script>
+  </body>
+</html>

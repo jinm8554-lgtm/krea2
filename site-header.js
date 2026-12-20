@@ -12,6 +12,7 @@
     ['upscale', 'image-upscaler.html', '图片高清化'],
     ['crop', 'image-cropper.html', '图片裁剪'],
     ['instruction-inbox', 'instruction-inbox.html', '指令收集箱'],
+    ['resources', 'resources.html', '资源管理'],
   ];
   const currentPage = header.dataset.currentPage;
   const isWorkbench = currentPage === 'h3-video' || currentPage === 'h3-runninghub';

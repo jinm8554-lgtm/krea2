@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, open, rm, stat } from 'node:fs/promises';
+import { mkdir, open, readdir, rm, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { dirname, extname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -91,6 +91,9 @@ if (remoteIdColumn.type !== 'TEXT') {
     throw error;
   }
 }
+if (!db.prepare('PRAGMA table_info(jobs)').all().some(column => column.name === 'output_deleted')) {
+  db.exec('ALTER TABLE jobs ADD COLUMN output_deleted INTEGER NOT NULL DEFAULT 0');
+}
 
 let session = null;
 const busy = new Map();
@@ -110,8 +113,8 @@ const assetView = ({ id, kind, category, mime, label, bytes, original_name }) =>
 const jobView = (record) => ({
   id: record.id, draft: JSON.parse(record.draft), status: record.status, remoteId: record.remote_id,
   progress: record.progress, error: record.error, downloadError: record.download_error,
-  saved: Boolean(record.saved), createdAt: record.created_at,
-  videoUrl: record.saved ? `/api/jobs/${record.id}/video` : null, connected: record.card === session?.fingerprint,
+  saved: Boolean(record.saved) && !record.output_deleted, outputDeleted: Boolean(record.output_deleted), createdAt: record.created_at,
+  videoUrl: record.saved && !record.output_deleted ? `/api/jobs/${record.id}/video` : null, connected: record.card === session?.fingerprint,
 });
 
 async function connect(card) {
@@ -227,7 +230,7 @@ function tick() {
   const active = session;
   if (!active || busy.size >= 3) return;
   const due = db.prepare(`SELECT * FROM jobs WHERE card = ? AND next_at BETWEEN 0 AND ?
-      AND (status IN ('local', 'submitting', 'pending', 'running') OR (status = 'done' AND saved = 0))
+      AND (status IN ('local', 'submitting', 'pending', 'running') OR (status = 'done' AND saved = 0 AND output_deleted = 0))
       ORDER BY next_at, created_at LIMIT 12`).all(active.fingerprint, now());
   for (const record of due) {
     if (busy.size >= 3) break;
@@ -305,12 +308,13 @@ async function addAsset(req, url) {
   }
 }
 
-async function purgeAsset({ id, filename }) {
+async function purgeAsset({ id, filename }, reportFailure = false) {
   try {
     await rm(join(mediaDir, filename), { force: true });
     db.prepare('DELETE FROM assets WHERE id = ?').run(id);
   } catch (error) {
     console.error('素材文件清理失败，服务重启后将重试', error.message);
+    if (reportFailure) throw new ApiError('素材文件暂时无法删除，请稍后重试', 503);
   }
 }
 
@@ -420,20 +424,76 @@ const server = createServer(async (req, res) => {
     if (method === 'GET' && route === '/api/assets') {
       return send(res, 200, { assets: db.prepare(`${libraryAssets} ORDER BY created_at DESC`).all().map(assetView) });
     }
+    if (method === 'GET' && route === '/api/resources') {
+      const assets = db.prepare(`${libraryAssets} ORDER BY created_at DESC`).all();
+      const jobs = db.prepare('SELECT id, draft, created_at, status, saved, output_deleted FROM jobs').all();
+      const jobsById = new Map(jobs.map(row => [row.id, row]));
+      const files = await readdir(videoDir, { withFileTypes: true });
+      const videos = files.filter(file => file.isFile() && file.name.endsWith('.mp4') && uuid.test(file.name.slice(0, -4)));
+      const references = new Set(db.prepare(`SELECT DISTINCT reference.value AS id FROM jobs, json_each(jobs.draft, '$.assetIds') AS reference
+        WHERE jobs.status IN ('local', 'submitting', 'pending', 'running')`).all().map(row => row.id));
+      const resources = await Promise.all([
+        ...assets.map(async row => {
+          const info = await stat(join(mediaDir, row.filename)).catch(() => null);
+          return {
+            id: row.id, type: 'upload', kind: row.kind, category: categoryOf(row), name: row.label, filename: row.original_name,
+            bytes: info?.isFile() ? info.size : null, createdAt: row.created_at, inUse: references.has(row.id),
+            fileUrl: `/api/assets/${row.id}`, deleteUrl: `/api/assets/${row.id}`,
+          };
+        }),
+        ...videos.map(async file => {
+          const id = file.name.slice(0, -4);
+          const row = jobsById.get(id);
+          const draft = row ? JSON.parse(row.draft) : {};
+          const info = await stat(join(videoDir, file.name)).catch(() => null);
+          const fileUrl = `/api/resources/videos/${id}`;
+          return {
+            id, type: 'generated', kind: 'video', category: 'video', name: draft.shot || file.name,
+            filename: draft.shot ? `${draft.shot}.mp4` : file.name, project: draft.project, bytes: info?.isFile() ? info.size : null, createdAt: row?.created_at || info?.mtime,
+            inUse: busy.has(id) || cancelling.has(id) || Boolean(row && ['local', 'submitting', 'pending', 'running'].includes(row.status)),
+            fileUrl, deleteUrl: fileUrl,
+          };
+        }),
+      ]);
+      return send(res, 200, { resources });
+    }
+    const resourceVideo = /^\/api\/resources\/videos\/([a-f0-9-]{36})$/i.exec(route);
+    if (resourceVideo && uuid.test(resourceVideo[1])) {
+      const id = resourceVideo[1];
+      const job = jobById(id);
+      const path = join(videoDir, `${id}.mp4`);
+      if (reading) {
+        const shot = job ? JSON.parse(job.draft).shot : id;
+        return await fileResponse(req, res, path, 'video/mp4', url.searchParams.has('download') ? `${shot || id}.mp4` : '');
+      }
+      if (method === 'DELETE') {
+        if (busy.has(id) || cancelling.has(id) || (job && ['local', 'submitting', 'pending', 'running'].includes(job.status))) {
+          throw new ApiError('任务仍在使用成片，请稍后重试', 409);
+        }
+        cancelling.add(id);
+        try {
+          await rm(path, { force: true });
+          if (job) db.prepare('UPDATE jobs SET saved = 0, output_deleted = 1, download_error = ?, next_at = -1 WHERE id = ?').run('', id);
+          return send(res, 200, { deleted: true });
+        } finally {
+          cancelling.delete(id);
+        }
+      }
+    }
     if (method === 'POST' && route === '/api/assets') return send(res, 201, { asset: await addAsset(req, url) });
 
     const assetRoute = /^\/api\/assets\/([a-f0-9-]{36})$/i.exec(route);
     if (assetRoute) {
       const [, id] = assetRoute;
       if (method === 'DELETE') {
-        const asset = deleteAsset(id);
-        if (asset) await purgeAsset(asset);
+        const asset = deleteAsset(id) || db.prepare('SELECT assets.id, assets.filename FROM assets JOIN asset_library ON asset_library.asset_id = assets.id WHERE assets.id = ? AND deleted_at IS NOT NULL').get(id);
+        if (asset) await purgeAsset(asset, true);
         return send(res, 200, { deleted: true });
       }
       const body = method === 'PATCH' ? await readJSON(req) : null;
       const row = assetById(id);
       if (!row) throw new ApiError('素材找不到', 404);
-      if (reading) return await fileResponse(req, res, join(mediaDir, row.filename), row.mime);
+      if (reading) return await fileResponse(req, res, join(mediaDir, row.filename), row.mime, url.searchParams.has('download') ? row.original_name : '');
       if (body) {
         const label = Object.hasOwn(body, 'label') ? String(body.label ?? '').trim().slice(0, 80) : row.label;
         const category = Object.hasOwn(body, 'category') ? body.category : categoryOf(row);
@@ -482,7 +542,7 @@ const server = createServer(async (req, res) => {
       const [, id, action] = jobRoute;
       const job = jobById(id);
       if (!job) throw new ApiError('任务找不到', 404);
-      if (action === 'video' && reading && job.saved) {
+      if (action === 'video' && reading && job.saved && !job.output_deleted) {
         const draft = JSON.parse(job.draft);
         const attachment = url.searchParams.has('download') ? `${draft.shot}-${job.remote_id}.mp4` : '';
         return await fileResponse(req, res, join(videoDir, `${id}.mp4`), 'video/mp4', attachment);
@@ -522,7 +582,7 @@ const server = createServer(async (req, res) => {
         }
       }
       if (action === 'redownload' && method === 'POST') {
-        if (job.status !== 'done' || job.saved) throw new ApiError('此任务无需重新下载', 409);
+        if (job.status !== 'done' || job.saved || job.output_deleted || cancelling.has(id)) throw new ApiError('此任务无需重新下载', 409);
         if (session?.fingerprint !== job.card) throw new ApiError('请先连接提交这单时使用的卡密', 401);
         db.prepare('UPDATE jobs SET download_error = ?, attempts = 0, next_at = ? WHERE id = ?').run('', now(), id);
         send(res, 200, { job: jobView(jobById(id)) });

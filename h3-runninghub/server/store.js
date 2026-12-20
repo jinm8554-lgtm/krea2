@@ -59,8 +59,16 @@ export async function listAssets() {
   return readJson(assetsFile(), []);
 }
 
-export async function saveAssets(list) {
-  await writeJson(assetsFile(), list);
+let pendingAssetWrite = Promise.resolve();
+export function updateAssets(update) {
+  const operation = pendingAssetWrite.then(async () => {
+    const assets = await listAssets();
+    const result = await update(assets);
+    if (result !== undefined) await writeJson(assetsFile(), assets);
+    return result;
+  });
+  pendingAssetWrite = operation.catch(() => {});
+  return operation;
 }
 
 export async function listTasks() {

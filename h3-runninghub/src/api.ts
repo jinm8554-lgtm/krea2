@@ -55,6 +55,7 @@ export type Task = {
   megapixels: string;
   status: TaskStatus;
   outputs: TaskOutput[];
+  deletedOutputFiles?: string[];
   nodeInfoList: { nodeId: string; fieldName: string; fieldValue: string }[];
   assetIds: string[];
   projectName?: string;

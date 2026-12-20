@@ -34,6 +34,7 @@ import "./styles.css";
 
 type Category = "character" | "background" | "video" | "audio";
 type MediaKind = "image" | "video" | "audio";
+type MentionRange = { part: number; start: number; end: number; query: string; index: number };
 
 const CATEGORY_LABEL: Record<Category, string> = {
   character: "人物",
@@ -131,7 +132,9 @@ export function App() {
   const polishSeq = useRef(0);
   const polishAbort = useRef<AbortController | null>(null);
 
-  const [mention, setMention] = useState<{ part: number; start: number; end: number; query: string; index: number } | null>(null);
+  const [mention, setMention] = useState<MentionRange | null>(null);
+  const mentionMenu = useRef<HTMLDivElement | null>(null);
+  const libraryMention = useRef<MentionRange | null>(null);
   const editorRefs = useRef<(HTMLDivElement | null)[]>([]);
   const composition = useRef(false);
 
@@ -153,10 +156,12 @@ export function App() {
     for (const a of shotAssets) c[a.kind] += 1;
     return c;
   }, [shotAssets]);
-  const mentionAssets = mention ? [...shotAssets, ...assets.filter((asset) => !shot.includes(asset.id)
+  const mentionAssets = mention ? [...shotAssets.filter(asset => SLOT_LIMITS[route][asset.kind] > 0), ...assets.filter((asset) => !shot.includes(asset.id)
     && shotCounts[asset.kind] < SLOT_LIMITS[route][asset.kind])]
-    .filter((asset) => `${tokenFor(asset) || ""} ${CATEGORY_LABEL[asset.category]} ${asset.name}`.toLowerCase().includes(mention.query.toLowerCase()))
+    .filter((asset) => `${tokenFor(asset) || ""} ${KIND_LABEL[asset.kind]} ${CATEGORY_LABEL[asset.category]} ${asset.name}`.toLowerCase().includes(mention.query.toLowerCase()))
     : [];
+  const mentionCount = mentionAssets.length + 1;
+  const mentionIndex = Math.min(mention?.index ?? 0, mentionCount - 1);
 
   function tokenFor(asset: Asset): string | null {
     let n = 0;
@@ -178,6 +183,32 @@ export function App() {
       if (editor) drawPrompt(editor, drafts[index] || "", referenceLabels);
     });
   });
+
+  useLayoutEffect(() => {
+    if (!mention || !mentionMenu.current) return;
+    const editor = editorRefs.current[mention.part];
+    const menu = mentionMenu.current;
+    if (!editor) return;
+    function position() {
+      const bounds = editor!.getBoundingClientRect();
+      const selection = window.getSelection();
+      const caret = selection?.rangeCount && editor!.contains(selection.anchorNode) ? selection.getRangeAt(0).cloneRange() : null;
+      caret?.collapse(false);
+      const anchor = caret?.getBoundingClientRect();
+      const x = anchor?.x || bounds.left + 15;
+      const below = (anchor?.bottom || bounds.top + 35) + 5;
+      menu.style.left = Math.max(12, Math.min(x, window.innerWidth - menu.offsetWidth - 12)) + "px";
+      menu.style.top = (below + menu.offsetHeight < window.innerHeight - 12
+        ? below : Math.max(12, (anchor?.top || bounds.top + 35) - menu.offsetHeight - 8)) + "px";
+    }
+    position();
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    return () => {
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+    };
+  }, [mention, mentionAssets.length]);
 
   function mappingRows() {
     return shotAssets.map((a) => {
@@ -325,15 +356,15 @@ export function App() {
     return true;
   }
 
-  function insertMention(partIdx: number, asset: Asset) {
+  function insertMention(partIdx: number, asset: Asset, target?: MentionRange) {
     let token = tokenFor(asset);
     if (!token) {
       if (!addToShot(asset)) return;
       token = `@${KIND_LABEL[asset.kind]}${shotCounts[asset.kind] + 1}`;
     }
     const el = editorRefs.current[partIdx];
-    const cur = drafts[partIdx] || "";
-    const range = mention?.part === partIdx ? mention : el ? promptSelection(el) : { start: cur.length, end: cur.length };
+    const cur = el ? readPrompt(el) : drafts[partIdx] || "";
+    const range = target || (mention?.part === partIdx ? mention : el ? promptSelection(el) : { start: cur.length, end: cur.length });
     const next = `${cur.slice(0, range.start)}${token} ${cur.slice(range.end)}`;
     setDrafts((prev) => prev.map((d, i) => (i === partIdx ? next : d)));
     setMention(null);
@@ -348,6 +379,34 @@ export function App() {
     const match = /[@＠]([^\s@＠，。！？；、]{0,35})$/u.exec(value.slice(0, end));
     if (!match || /^(图片|视频|音频)\d+$/.test(match[1])) return setMention(null);
     setMention({ part, start: match.index, end, query: match[1], index: 0 });
+  }
+
+  function openMentionLibrary() {
+    if (!mention) return;
+    libraryMention.current = mention;
+    setMention(null);
+    setLibTab("character");
+    setLibSearch("");
+    setLibraryOpen(true);
+  }
+
+  function closeLibrary() {
+    libraryMention.current = null;
+    setLibraryOpen(false);
+  }
+
+  function chooseLibraryAsset(asset: Asset) {
+    const target = libraryMention.current;
+    if (!target) {
+      if (!addToShot(asset)) closeLibrary();
+      return;
+    }
+    if (!SLOT_LIMITS[route][asset.kind] || (!shot.includes(asset.id) && shotCounts[asset.kind] >= SLOT_LIMITS[route][asset.kind])) {
+      setAssetsError("当前档位的这类素材已满，或不支持此类型。");
+      return;
+    }
+    insertMention(target.part, asset, target);
+    closeLibrary();
   }
 
   async function pasteInto(partIdx: number) {
@@ -792,7 +851,7 @@ function selectHistoryTask(row: Task) {
     taskId: row.rhTaskId || "",
     workflowName: row.workflowName,
     phase: canCancel(row) ? "polling" : row.status === "success" || row.status === "cancelled" ? row.status : "failed",
-    statusText: canCancel(row) ? row.lastMessage : taskStatusText[row.status],
+    statusText: canCancel(row) ? row.lastMessage : row.status === "success" && row.deletedOutputFiles?.length && !row.outputs.length ? "成片已删除" : taskStatusText[row.status],
     outputs: row.outputs,
     log: row.log || [],
   });
@@ -876,8 +935,8 @@ const selectedTask = active
               <label>
                 分辨率
                 <select value={megapixels} onChange={(e) => setMegapixels(e.target.value)} style={{ marginLeft: 6 }}>
-                  <option value="0.4">0.4 MP（约 864×480 @16:9，快）</option>
-                  <option value="1">1 MP（约 1344×768 @16:9）</option>
+                  <option value="0.4">0.4 MP（快速）</option>
+                  <option value="1">1 MP（标准）</option>
                   <option value="2">2 MP（更高清，更慢）</option>
                 </select>
               </label>
@@ -957,6 +1016,17 @@ const selectedTask = active
                       spellCheck={false}
                       aria-controls={mention?.part === idx ? `rh-mentions-${idx}` : undefined}
                       onBlur={() => setMention(null)}
+                      onClick={(e) => {
+                        const chip = (e.target as HTMLElement).closest<HTMLElement>("[data-reference]");
+                        if (!chip) return;
+                        const range = document.createRange();
+                        range.selectNode(chip);
+                        const selection = window.getSelection();
+                        selection?.removeAllRanges();
+                        selection?.addRange(range);
+                        const offsets = promptSelection(e.currentTarget);
+                        setMention({ part: idx, ...offsets, query: "", index: 0 });
+                      }}
                       onInput={(e) => {
                         const value = readPrompt(e.currentTarget);
                         setDrafts(prev => prev.map((draft, i) => i === idx ? value : draft));
@@ -989,15 +1059,16 @@ const selectedTask = active
                       onKeyDown={(e) => {
                         if (e.nativeEvent.isComposing || mention?.part !== idx) return;
                         if (e.key === "Escape") { e.preventDefault(); setMention(null); }
-                        if ((e.key === "ArrowDown" || e.key === "ArrowUp") && mentionAssets.length) {
+                        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                           e.preventDefault();
-                          const next = (mention.index + (e.key === "ArrowDown" ? 1 : -1) + mentionAssets.length) % mentionAssets.length;
+                          const next = (mentionIndex + (e.key === "ArrowDown" ? 1 : -1) + mentionCount) % mentionCount;
                           setMention({ ...mention, index: next });
                           document.getElementById(`rh-mention-${idx}-${next}`)?.scrollIntoView({ block: "nearest" });
                         }
-                        if (e.key === "Enter" && mentionAssets[mention.index]) {
+                        if (e.key === "Enter") {
                           e.preventDefault();
-                          insertMention(idx, mentionAssets[mention.index]);
+                          if (mentionAssets[mentionIndex]) insertMention(idx, mentionAssets[mentionIndex]);
+                          else openMentionLibrary();
                         }
                       }}
                       data-placeholder={
@@ -1007,9 +1078,9 @@ const selectedTask = active
                       }
                       aria-label={mode === "double" ? `提示词第 ${idx + 1} 段` : "提示词"}
                     />
-                    {mention?.part === idx && (
-                      <div className="mentions editor-mentions" id={`rh-mentions-${idx}`} role="listbox" aria-label="插入参考素材"
-                        onMouseDown={(e) => e.preventDefault()}>
+                    {mention?.part === idx && createPortal(
+                      <div ref={mentionMenu} className="mentions" id={`rh-mentions-${idx}`} role="listbox" aria-label="插入参考素材"
+                        onPointerDown={(e) => e.preventDefault()}>
                         <div className="mention-title">插入参考素材</div>
                         {mentionAssets.length === 0 && <div className="mention-title">没有匹配的可用素材。</div>}
                         {mentionAssets.map((a, index) => (
@@ -1019,7 +1090,7 @@ const selectedTask = active
                             className="mention-choice"
                             id={`rh-mention-${idx}-${index}`}
                             role="option"
-                            aria-selected={index === mention.index}
+                            aria-selected={index === mentionIndex}
                             onClick={() => insertMention(idx, a)}
                           >
                             <span className="mention-icon">{a.kind === "image" ? <img src={assetFileUrl(a)} alt="" /> : a.kind === "video" ? "▶" : "♪"}</span>
@@ -1027,7 +1098,12 @@ const selectedTask = active
                             <small>{CATEGORY_LABEL[a.category]}</small>
                           </button>
                         ))}
-                      </div>
+                        <button type="button" className="mention-choice" id={`rh-mention-${idx}-${mentionAssets.length}`}
+                          role="option" aria-selected={mentionIndex === mentionAssets.length} onClick={openMentionLibrary}>
+                          <span className="mention-icon">+</span><span>从素材库选择或上传</span>
+                        </button>
+                      </div>,
+                      document.body,
                     )}
                   </div>
                 </div>
@@ -1223,10 +1299,10 @@ const selectedTask = active
       )}
 
       {libraryOpen && (
-        <WorkbenchDialog title="素材库" className="large-dialog" onClose={() => setLibraryOpen(false)}>
+        <WorkbenchDialog title="素材库" className="large-dialog" onClose={closeLibrary}>
           <div className="section-heading">
             <h2>素材库</h2>
-            <button type="button" className="flat close" aria-label="关闭" onClick={() => setLibraryOpen(false)}>×</button>
+            <button type="button" className="flat close" aria-label="关闭" onClick={closeLibrary}>×</button>
           </div>
           <div className="library-categories" role="group" aria-label="素材分类">
             {(Object.keys(CATEGORY_LABEL) as Category[]).map((category) => (
@@ -1255,9 +1331,9 @@ const selectedTask = active
                   {asset.kind === "image" ? "▧" : asset.kind === "video" ? "▶" : "♫"} {asset.name}
                 </button>
                 <div className="library-actions">
-                  <button type="button" className="outline" disabled={shot.includes(asset.id)}
-                    onClick={() => { if (!addToShot(asset)) setLibraryOpen(false); }}>
-                    {shot.includes(asset.id) ? "已添加" : "添加"}
+                  <button type="button" className="outline" disabled={!libraryMention.current && shot.includes(asset.id)}
+                    onClick={() => chooseLibraryAsset(asset)}>
+                    {libraryMention.current ? "插入引用" : shot.includes(asset.id) ? "已添加" : "添加"}
                   </button>
                   <button type="button" className="outline"
                     onClick={() => { setRenameAsset(asset); setRenameName(asset.name); setRenameCategory(asset.category); }}>编辑</button>

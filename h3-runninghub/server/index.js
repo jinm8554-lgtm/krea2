@@ -25,7 +25,7 @@ getConfig,
 setConfig,
 listAssets,
 listTasks,
-saveAssets,
+updateAssets,
 updateTasks,
 } from "./store.js";
 import { loadInstructions, storeInstructions, validateInstructions } from "./instructions.js";
@@ -55,6 +55,17 @@ if (publicOrigin && (publicOrigin.protocol !== "https:" || publicOrigin.href !==
 }
 const MOCK = process.env.RH_MOCK === "1";
 const cancellingTasks = new Set();
+const submittingAssets = new Map();
+const outputOperations = new Map();
+
+function withTaskOutputs(recordId, operation) {
+  const previous = outputOperations.get(recordId) || Promise.resolve();
+  const next = previous.catch(() => {}).then(operation);
+  outputOperations.set(recordId, next);
+  return next.finally(() => {
+    if (outputOperations.get(recordId) === next) outputOperations.delete(recordId);
+  });
+}
 
 const MIME = {
 ".html": "text/html; charset=utf-8",
@@ -171,7 +182,8 @@ return null;
 }
 
 function safeFileName(name) {
-return name.replace(/[^\w.\-()\[\]]/g, "_").slice(0, 120) || "file";
+const safe = name.replace(/[^\w.\-()\[\]]/g, "_").slice(0, 120);
+return !safe || safe === "." || safe === ".." ? "file" : safe;
 }
 
 function outputFileName(fileUrl, fileType, index) {
@@ -185,13 +197,14 @@ const ext = fileType.startsWith("image")? ".png": ".mp4";
 return `output-${index + 1}${ext}`;
 }
 
-async function downloadOutputs(recordId, outputs) {
+async function downloadOutputs(recordId, outputs, deletedFiles = []) {
 const dir = path.join(OUTPUTS_DIR, String(recordId));
 await fs.mkdir(dir, { recursive: true});
 const saved = [];
 for (let i = 0; i < outputs.length; i++) {
 const o = outputs[i];
 const name = outputFileName(o.fileUrl, o.fileType, i);
+if (deletedFiles.includes(name)) continue;
 const dest = path.join(dir, name);
 try {
 const res = await fetch(o.fileUrl);
@@ -206,14 +219,33 @@ saved.push({...o, localFile: null, tempOnly: true});
 return saved;
 }
 
+async function saveOutputResults(recordId, taskId, outputs, useMock, message) {
+  return withTaskOutputs(recordId, async () => {
+    const task = (await listTasks()).find(row => row.id === recordId && row.rhTaskId === taskId);
+    if (!task || task.status === "cancelled") return [];
+    const saved = useMock ? outputs : await downloadOutputs(recordId, outputs, task.deletedOutputFiles || []);
+    const updated = await updateTasks(tasks => {
+      const row = tasks.find(t => t.id === recordId && t.rhTaskId === taskId);
+      if (!row || row.status === "cancelled") return;
+      row.status = "success";
+      row.outputs = saved;
+      if (message) row.lastMessage = message;
+      row.updatedAt = new Date().toISOString();
+      return row;
+    });
+    return updated ? saved : [];
+  });
+}
+
 function publicTask(t) {
 return {...t};
 }
 
-async function serveFile(req, res, filePath, type = MIME[path.extname(filePath).toLowerCase()] || "application/octet-stream") {
+async function serveFile(req, res, filePath, type = MIME[path.extname(filePath).toLowerCase()] || "application/octet-stream", attachment = "") {
   const info = await fs.stat(filePath).catch(() => null);
   if (!info?.isFile()) return false;
   const headers = { "Content-Type": type, "Accept-Ranges": "bytes", "Cache-Control": "no-cache" };
+  if (attachment) headers["Content-Disposition"] = `attachment; filename*=UTF-8''${encodeURIComponent(attachment)}`;
   let start = 0;
   let end = info.size - 1;
   const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
@@ -326,6 +358,38 @@ sendJson(res, 200, { assets: await listAssets()});
 return;
 }
 
+if (pathname === `${API}/resources` && req.method === "GET") {
+  const [assets, tasks] = await Promise.all([listAssets(), listTasks()]);
+  const inUse = new Set([...submittingAssets.keys(), ...tasks.filter(task => ["created", "running", "unknown"].includes(task.status)).flatMap(task => task.assetIds || [])]);
+  const uploads = await Promise.all(assets.map(async asset => {
+    const info = await fs.stat(path.join(ASSETS_DIR, asset.storedName)).catch(() => null);
+    return {
+      id: asset.id, type: "upload", kind: asset.kind, category: asset.category, name: asset.name,
+      filename: asset.originalName, bytes: info?.isFile() ? info.size : null, createdAt: asset.createdAt,
+      inUse: inUse.has(asset.id), fileUrl: `${API}/assets/${asset.id}/file`, deleteUrl: `${API}/assets/${asset.id}`,
+    };
+  }));
+  const taskById = new Map(tasks.map(task => [String(task.id), task]));
+  const folders = await fs.readdir(OUTPUTS_DIR, { withFileTypes: true });
+  const generated = (await Promise.all(folders.filter(folder => folder.isDirectory() && /^\d+$/.test(folder.name)).map(async folder => {
+    const task = taskById.get(folder.name);
+    const files = await fs.readdir(path.join(OUTPUTS_DIR, folder.name), { withFileTypes: true });
+    return Promise.all(files.filter(file => file.isFile() && !file.name.endsWith(".part")).map(async file => {
+      const info = await fs.stat(path.join(OUTPUTS_DIR, folder.name, file.name)).catch(() => null);
+      if (!info?.isFile()) return null;
+      const mime = MIME[path.extname(file.name).toLowerCase()] || "";
+      const kind = assetKind(mime) || "file";
+      const fileUrl = `${API}/outputs/${folder.name}/${encodeURIComponent(file.name)}`;
+      return {
+        id: `${folder.name}/${file.name}`, type: "generated", kind, category: kind, name: task?.shotName || file.name,
+        filename: file.name, project: task?.projectName || "", bytes: info.size, createdAt: task?.createdAt || info.mtime,
+        inUse: outputOperations.has(Number(folder.name)) || ["created", "running", "unknown"].includes(task?.status), fileUrl, deleteUrl: fileUrl,
+      };
+    }));
+  }))).flat().filter(Boolean);
+  return sendJson(res, 200, { resources: [...uploads, ...generated] });
+}
+
 if (pathname === `${API}/assets` && req.method === "POST") {
 const ctype = req.headers["content-type"] || "";
 const m = ctype.match(/boundary=(?:"([^"]+)"|([^;]+))/);
@@ -354,7 +418,6 @@ const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}
 const ext = path.extname(file.fileName) || (kind === "image"? ".png": kind === "video"? ".mp4": ".mp3");
 const storedName = `${id}${ext.toLowerCase()}`;
 await fs.writeFile(path.join(ASSETS_DIR, storedName), file.data);
-const assets = await listAssets();
 const asset = {
 id,
 name: (fields.name || file.fileName).trim() || file.fileName,
@@ -368,8 +431,7 @@ rhFileName: null,
 rhUploadedAt: null,
 createdAt: new Date().toISOString(),
 };
-assets.push(asset);
-await saveAssets(assets);
+await updateAssets(assets => assets.push(asset));
 sendJson(res, 200, { asset});
 return;
 }
@@ -384,7 +446,8 @@ return;
 }
 const safeType = MIME[path.extname(asset.storedName).toLowerCase()];
 const ok = await serveFile(req, res, path.join(ASSETS_DIR, asset.storedName),
-  /^(image|audio|video)\//.test(safeType ?? "") && safeType !== "image/svg+xml" ? safeType : "application/octet-stream");
+  /^(image|audio|video)\//.test(safeType ?? "") && safeType !== "image/svg+xml" ? safeType : "application/octet-stream",
+  url.searchParams.has("download") ? asset.originalName : "");
 if (!ok) sendJson(res, 404, { error: "素材文件缺失"});
 return;
 }
@@ -392,29 +455,27 @@ return;
 const assetIdMatch = pathname.match(/^\/h3-runninghub\/api\/assets\/([^/]+)$/);
 if (assetIdMatch && (req.method === "PATCH" || req.method === "DELETE")) {
 const id = assetIdMatch[1];
-const assets = await listAssets();
+const body = req.method === "PATCH" ? await readJsonBody(req) : null;
+await updateAssets(async assets => {
 const idx = assets.findIndex((a) => a.id === id);
 if (idx === -1) {
 sendJson(res, 404, { error: "素材不存在"});
 return;
 }
 if (req.method === "PATCH") {
-const body = await readJsonBody(req);
 const asset = assets[idx];
 if (typeof body.name === "string" && body.name.trim()) asset.name = body.name.trim().slice(0, 80);
 if (asset.kind === "image" && (body.category === "character" || body.category === "background")) {
 asset.category = body.category;
 }
-await saveAssets(assets);
-sendJson(res, 200, { asset});
-return;
+return { asset };
 }
 // DELETE：保护进行中任务引用的素材
 const tasks = await listTasks();
 const inUse = tasks.filter(
-(t) => (t.assetIds || []).includes(id) && (t.status === "created" || t.status === "running"),
+(t) => (t.assetIds || []).includes(id) && ["created", "running", "unknown"].includes(t.status),
 );
-if (inUse.length > 0) {
+if (inUse.length > 0 || submittingAssets.has(id)) {
 sendJson(res, 409, {
 error: "该素材正被进行中的任务引用，无法永久删除",
 taskIds: inUse.map((t) => t.id),
@@ -422,14 +483,19 @@ taskIds: inUse.map((t) => t.id),
 return;
 }
 const referencedBy = tasks.filter((t) => (t.assetIds || []).includes(id)).map((t) => t.id);
-const [removed] = assets.splice(idx, 1);
-await saveAssets(assets);
+const removed = assets[idx];
 try {
 await fs.unlink(path.join(ASSETS_DIR, removed.storedName));
-} catch {
-// 文件已不在磁盘也算删除成功
+} catch (error) {
+if (error.code !== "ENOENT") {
+  return sendJson(res, 503, { error: "素材文件暂时无法删除，请稍后重试" });
 }
-sendJson(res, 200, { ok: true, referencedBy});
+}
+assets.splice(idx, 1);
+return { ok: true, referencedBy };
+}).then(result => {
+  if (result) sendJson(res, 200, result);
+});
 return;
 }
 
@@ -459,9 +525,13 @@ return;
 const bytes = await fs.readFile(path.join(ASSETS_DIR, asset.storedName));
 const env = await rhUpload(apiKey, asset.originalName, asset.mimeType, bytes);
 if (env.code === 0 && env.fileName) {
-asset.rhFileName = env.fileName;
-asset.rhUploadedAt = new Date().toISOString();
-await saveAssets(assets);
+await updateAssets(current => {
+  const row = current.find(item => item.id === asset.id);
+  if (!row) return;
+  row.rhFileName = env.fileName;
+  row.rhUploadedAt = new Date().toISOString();
+  return row;
+});
 }
 sendJson(res, 200, { code: env.code, msg: env.msg, fileName: env.fileName, raw: (env.raw || "").slice(0, 4000)});
 return;
@@ -479,6 +549,16 @@ const nodeInfoList = Array.isArray(body.nodeInfoList)? body.nodeInfoList: [];
 if (!body.workflowId || nodeInfoList.length === 0 ||!String(body.prompt || "").trim()) {
 sendJson(res, 400, { code: -1, msg: "workflowId、提示词与 nodeInfoList 不能为空", taskId: null, recordId: null});
 return;
+}
+const assetIds = [...new Set(Array.isArray(body.assetIds) ? body.assetIds : [])];
+for (const id of assetIds) submittingAssets.set(id, (submittingAssets.get(id) || 0) + 1);
+try {
+let available = false;
+await updateAssets(assets => {
+  available = assetIds.every(id => assets.some(asset => asset.id === id));
+});
+if (!available) {
+  return sendJson(res, 400, { code: -1, msg: "一个参考素材已被删除，请重新选择", taskId: null, recordId: null });
 }
 const env = useMock
 ? mockCreate(String(body.workflowId))
@@ -510,7 +590,7 @@ megapixels: String(body.megapixels || ""),
 status: ok? "created": "failed",
 outputs: [],
 nodeInfoList,
-assetIds: Array.isArray(body.assetIds)? body.assetIds: [],
+assetIds,
 projectName: String(body.projectName || "").trim().slice(0, 80),
 shotName: String(body.shotName || "").trim().slice(0, 80),
 lastMessage: `code ${env.code}: ${env.msg}`,
@@ -526,6 +606,13 @@ tasks.push(row);
 return id;
 });
 sendJson(res, 200, { recordId: id, code: env.code, msg: env.msg, taskId, raw: (env.raw || "").slice(0, 4000)});
+} finally {
+  for (const id of assetIds) {
+    const count = submittingAssets.get(id) - 1;
+    if (count) submittingAssets.set(id, count);
+    else submittingAssets.delete(id);
+  }
+}
 return;
 }
 
@@ -574,17 +661,7 @@ return;
 const env = useMock? mockOutputs(String(body.taskId)): await rhPost("/task/openapi/outputs", { apiKey, taskId: String(body.taskId)});
 let outputs = env.code === 0? extractOutputs(env.data): [];
 if (body.recordId!= null && outputs.length > 0 &&!useMock) {
-outputs = await downloadOutputs(body.recordId, outputs);
-const saved = await updateTasks((tasks) => {
-const row = tasks.find((t) => t.id === body.recordId && t.rhTaskId === String(body.taskId));
-if (!row || row.status === "cancelled") return;
-row.status = "success";
-row.outputs = outputs;
-row.lastMessage = `code ${env.code}: ${env.msg}`;
-row.updatedAt = new Date().toISOString();
-return row;
-});
-if (!saved) outputs = [];
+outputs = await saveOutputResults(Number(body.recordId), String(body.taskId), outputs, useMock, `code ${env.code}: ${env.msg}`);
 }
 sendJson(res, 200, { code: env.code, msg: env.msg, outputs, raw: (env.raw || "").slice(0, 4000)});
 return;
@@ -675,16 +752,7 @@ if (st.status === "success") {
 const env = useMock? mockOutputs(row.rhTaskId): await rhPost("/task/openapi/outputs", { apiKey, taskId: row.rhTaskId});
 if (env.code === 0) {
 outputs = extractOutputs(env.data);
-if (outputs.length > 0 &&!useMock) outputs = await downloadOutputs(recordId, outputs);
-const saved = await updateTasks((tasks2) => {
-const row2 = tasks2.find((t) => t.id === recordId);
-if (!row2 || row2.status === "cancelled") return;
-row2.outputs = outputs;
-row2.status = "success";
-row2.updatedAt = new Date().toISOString();
-return row2;
-});
-if (!saved) outputs = [];
+outputs = await saveOutputResults(recordId, row.rhTaskId, outputs, useMock);
 }
 }
 sendJson(res, 200, { status: st, outputs});
@@ -692,11 +760,37 @@ return;
 }
 
 const outputMatch = pathname.match(/^\/h3-runninghub\/api\/outputs\/(\d+)\/([^/]+)$/);
-if (outputMatch && ["GET", "HEAD"].includes(req.method)) {
-const file = path.basename(outputMatch[2]);
+if (outputMatch && ["GET", "HEAD", "DELETE"].includes(req.method)) {
+let file;
+try { file = decodeURIComponent(outputMatch[2]); } catch { return sendJson(res, 400, { error: "文件名无效" }); }
+if (!file || file === "." || file === ".." || /[\/\\\x00]/.test(file) || path.basename(file) !== file) {
+  return sendJson(res, 400, { error: "文件名无效" });
+}
+const recordId = Number(outputMatch[1]);
+const filePath = path.join(OUTPUTS_DIR, outputMatch[1], file);
+if (req.method === "DELETE") {
+  return await withTaskOutputs(recordId, async () => {
+    const task = (await listTasks()).find(t => t.id === recordId);
+    if (task && ["created", "running", "unknown"].includes(task.status)) {
+      return sendJson(res, 409, { error: "生成仍在进行，请等任务结束后再删除成片" });
+    }
+    try { await fs.unlink(filePath); } catch (error) {
+      if (error.code !== "ENOENT") return sendJson(res, 503, { error: "成片文件暂时无法删除，请稍后重试" });
+    }
+    await updateTasks(tasks => {
+      const row = tasks.find(t => t.id === recordId);
+      if (!row) return;
+      row.deletedOutputFiles = [...new Set([...(row.deletedOutputFiles || []), file])];
+      row.outputs = (row.outputs || []).filter((output, index) => (output.localFile || outputFileName(output.fileUrl, output.fileType, index)) !== file);
+      return row;
+    });
+    return sendJson(res, 200, { deleted: true });
+  });
+}
 const type = MIME[path.extname(file).toLowerCase()];
-const ok = await serveFile(req, res, path.join(OUTPUTS_DIR, outputMatch[1], file),
-  /^(image|audio|video)\//.test(type ?? "") && type !== "image/svg+xml" ? type : "application/octet-stream");
+const ok = await serveFile(req, res, filePath,
+  /^(image|audio|video)\//.test(type ?? "") && type !== "image/svg+xml" ? type : "application/octet-stream",
+  url.searchParams.has("download") ? file : "");
 if (!ok) sendJson(res, 404, { error: "成片文件不存在（可能只保存了临时链接）"});
 return;
 }
