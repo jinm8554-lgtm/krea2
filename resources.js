@@ -206,6 +206,7 @@ function showPreview(item) {
     media.append(node);
   } else media.append(el('p', 'empty', '此文件类型可直接下载'));
   const actions = [button('下载文件', () => download(item), 'primary')];
+  if (item.kind === 'image') actions.push(window.ImageClipboard.copyButton(item.blob || item.fileUrl));
   if (item.originalBlob instanceof Blob) actions.push(button('下载高清化原图', () => download(item, true)));
   $('previewActions').replaceChildren(...actions);
   dialog.showModal();
@@ -251,6 +252,7 @@ function renderRow(item) {
   preview.disabled = save.disabled = item.bytes === null;
   remove.disabled = !deletable(item);
   if (item.originalBlob instanceof Blob) actions.append(button('原图', () => download(item, true)));
+  if (item.kind === 'image' && item.bytes !== null) actions.append(window.ImageClipboard.copyButton(item.blob || item.fileUrl));
   actions.append(preview, save, remove);
   row.append(checked, thumb, name, place, bytes, actions);
   return row;

@@ -51,5 +51,9 @@ ui.scale.addEventListener('input', () => { state.scale = Number(ui.scale.value) 
 ui.ratioButtons.forEach((button) => button.addEventListener('click', () => { state.ratio = button.dataset.ratio; ui.ratioButtons.forEach((item) => item.classList.toggle('active', item === button)); resetCrop(); }));
 ui.reset.addEventListener('click', resetCrop);
 ui.download.addEventListener('click', () => { if (!state.resultUrl) return; const link = document.createElement('a'); link.href = state.resultUrl; const name = String(state.image?.fileName || 'image').replace(/\.[^.]+$/, '').replace(/[^a-z0-9_-]+/gi, '-') || 'image'; link.download = `${name}-${state.ratio.replace(':', 'x')}.png`; link.click(); });
-document.addEventListener('paste', (event) => { const item = Array.from(event.clipboardData?.items || []).find((candidate) => /^image\//i.test(candidate.type)); const file = item?.getAsFile(); if (!file) return; event.preventDefault(); loadImage(file); ui.dropzone.focus(); });
+const copyCrop = window.ImageClipboard.copyButton(() => state.resultUrl, 'secondary');
+copyCrop.disabled = true;
+ui.download.before(copyCrop);
+new MutationObserver(() => { copyCrop.disabled = ui.download.disabled; }).observe(ui.download, { attributes: true, attributeFilter: ['disabled'] });
+window.ImageClipboard.listen(files => { window.ImageClipboard.assign(ui.file, files); ui.dropzone.focus(); });
 window.addEventListener('resize', () => { if (state.image) drawEditor(); }); window.addEventListener('beforeunload', cleanUrls);

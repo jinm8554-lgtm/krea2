@@ -88,6 +88,8 @@ export function App() {
 
   const [assets, setAssets] = useState<Asset[]>([]);
   const [assetsError, setAssetsError] = useState<string | null>(null);
+  const [pastingImages, setPastingImages] = useState(false);
+  const imagePastePending = useRef(false);
   const [shot, setShot] = useState<string[]>([]);
   const [projectName, setProjectName] = useState("");
   const [shotName, setShotName] = useState("");
@@ -119,6 +121,8 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewAsset, setPreviewAsset] = useState<Asset | null>(null);
+  const [copyImageStatus, setCopyImageStatus] = useState("");
+  useEffect(() => setCopyImageStatus(""), [previewAsset?.id]);
   const [renameAsset, setRenameAsset] = useState<Asset | null>(null);
   const [renameName, setRenameName] = useState("");
   const [renameCategory, setRenameCategory] = useState<Category>("character");
@@ -411,7 +415,11 @@ export function App() {
 
   async function pasteInto(partIdx: number) {
     try {
-      const text = await navigator.clipboard.readText();
+      const { images, text } = await window.ImageClipboard.read();
+      if (images.length) {
+        await pasteImages(images);
+        return;
+      }
       if (!text) {
         setNotice("剪贴板是空的。");
         return;
@@ -424,6 +432,58 @@ export function App() {
       setFormError("浏览器不允许读取剪贴板，请直接在编辑框里粘贴（Ctrl+V）。");
     }
   }
+
+  async function pasteImages(files: File[], library = false) {
+    if (imagePastePending.current || submitting) return;
+    imagePastePending.current = true;
+    setPastingImages(true);
+    setFormError(null);
+    setAssetsError(null);
+    setNotice("正在上传剪贴板图片…");
+    let added = 0;
+    let saved = 0;
+    const failures: string[] = [];
+    const remaining = Math.max(0, SLOT_LIMITS[route].image - shotCounts.image);
+    try {
+      for (const file of files) {
+        try {
+          const category = library && libTab === "background" ? "background" : "character";
+          const { asset } = await api.uploadAsset(file, category);
+          saved++;
+          setAssets(prev => [...prev, asset]);
+          if (!library && added < remaining) {
+            setShot(prev => prev.includes(asset.id) ? prev : [...prev, asset.id]);
+            added++;
+          }
+        } catch (error) {
+          failures.push(error instanceof Error ? error.message : String(error));
+        }
+      }
+      if (library) {
+        if (libTab !== "background") setLibTab("character");
+        setAssetsError(failures.length ? failures.join("；") : null);
+      }
+      const message = library ? `已上传 ${saved} 张图片到素材库`
+        : `已添加 ${added} 张参考图${saved > added ? `，其余 ${saved - added} 张已存入素材库（当前档位图片槽已满）` : ""}`;
+      setNotice(message);
+      if (!library && failures.length) setFormError(failures.join("；"));
+    } finally {
+      imagePastePending.current = false;
+      setPastingImages(false);
+    }
+  }
+
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      if (event.defaultPrevented || (event.target instanceof Element && event.target.closest(".site-header, .api-settings-dialog"))) return;
+      const files = window.ImageClipboard.filesFrom(event.clipboardData);
+      if (!files.length || (document.querySelector("dialog[open]") && !libraryOpen)) return;
+      event.preventDefault();
+      void pasteImages(files, libraryOpen);
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [libraryOpen, libTab, route, shotCounts.image, submitting]);
 
   // ---- 素材库操作 ----
   async function handleUpload(category: Category, files: FileList | null) {
@@ -601,7 +661,7 @@ return out;
 }
 
 async function handleCreate() {
-if (submitting) return;
+  if (submitting || imagePastePending.current) return;
 setFormError(null);
 setNotice(null);
 if (!mockMode && rhKey.trim().length < 8) {
@@ -972,7 +1032,7 @@ const selectedTask = active
               )}
               <button type="button" className="add-asset" onClick={() => setLibraryOpen(true)}><span aria-hidden="true">+</span>添加素材</button>
             </div>
-            <p className="microcopy">{route === "mc" ? "连续生成可使用 1 张参考图。" : "图片最多 9 张 / 视频最多 3 段 / 音频最多 3 段"}</p>
+            <p className="microcopy">{pastingImages ? "正在添加剪贴板图片…" : "支持 Ctrl+V 粘贴图片 · " + (route === "mc" ? "连续生成可使用 1 张参考图。" : "图片最多 9 张 / 视频最多 3 段 / 音频最多 3 段")}</p>
           </section>
 
           {/* 提示词编辑 */}
@@ -1041,6 +1101,11 @@ const selectedTask = active
                       }}
                       onPaste={(e) => {
                         e.preventDefault();
+                        const files = window.ImageClipboard.filesFrom(e.clipboardData);
+                        if (files.length) {
+                          void pasteImages(files);
+                          return;
+                        }
                         document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
                       }}
                       onCopy={(e) => {
@@ -1130,7 +1195,7 @@ const selectedTask = active
               type="button"
               className="primary"
               onClick={() => void handleCreate()}
-              disabled={submitting}
+              disabled={submitting || pastingImages}
             >
               <span aria-hidden="true">▶</span> {submitting ? (submitStep || "正在发送…") : "生成视频"}
             </button>
@@ -1444,6 +1509,11 @@ const selectedTask = active
             {previewAsset.rhFileName ? ` · RunningHub 文件：${previewAsset.rhFileName}` : " · 未上传到 RunningHub"}
           </p>
           <div className="dialog-actions">
+            {previewAsset.kind === "image" && <button type="button" className="outline" onClick={() => {
+              void window.ImageClipboard.copy(assetFileUrl(previewAsset)).then(
+                () => setCopyImageStatus("已复制"), () => setCopyImageStatus("复制失败"),
+              );
+            }}>{copyImageStatus || "复制图片"}</button>}
             <button type="button" className="outline" onClick={() => { addToShot(previewAsset); setPreviewAsset(null); }}>添加到镜头</button>
             <button type="button" className="outline" onClick={() => setPreviewAsset(null)}>关闭</button>
           </div>

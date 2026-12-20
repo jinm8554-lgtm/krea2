@@ -47,6 +47,7 @@ const imageModelStatus = get('imageModelStatus');
 const loadImageModels = get('loadImageModels');
 const imageElement = get('generatedImage');
 const downloadImage = get('downloadImage');
+downloadImage.before(window.ImageClipboard.copyButton(() => activeImage?.url));
 const openImage = get('openImage');
 let references = [];
 let editingId = null;
@@ -525,17 +526,27 @@ function renderReferences() {
     return row;
   }));
   referenceList.hidden = !references.length;
-  get('referenceSummary').textContent = references.length ? `已添加 ${references.length} 张` : 'PNG、JPG、WebP';
+  get('referenceSummary').textContent = references.length ? `已添加 ${references.length} 张 · Ctrl+V 继续添加` : 'PNG、JPG、WebP · 可 Ctrl+V 粘贴';
   updateButtons();
 }
 
-fileInput.addEventListener('change', () => {
-  const files = Array.from(fileInput.files);
+function appendReferences(files) {
+  if (busy) {
+    notify(generationStatus, '正在生成，请稍后再添加参考图。', true);
+    return;
+  }
   const accepted = files.filter(file => allowedImages.has(file.type));
   references.push(...accepted.map(file => ({ file, url: URL.createObjectURL(file) })));
   fileInput.value = '';
   renderReferences();
   notify(generationStatus, files.length !== accepted.length ? '部分文件未添加。请选择 PNG、JPG 或 WebP 图片。' : '', files.length !== accepted.length);
+}
+fileInput.addEventListener('change', () => {
+  appendReferences(Array.from(fileInput.files));
+});
+window.ImageClipboard.listen(files => {
+  if (!editor.hidden || !categoryEditor.hidden || deleteDialog.open) return false;
+  appendReferences(files);
 });
 draft.addEventListener('input', updateButtons);
 clearInput.addEventListener('click', () => {

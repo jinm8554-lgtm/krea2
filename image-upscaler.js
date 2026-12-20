@@ -191,6 +191,7 @@ async function renderImagePool() {
     const img = fragment.querySelector('img'); img.src = url; img.alt = image.name;
     fragment.querySelector('.image-name').textContent = image.name;
     const download = fragment.querySelector('.download-image'); download.href = url; download.download = image.name;
+    fragment.querySelector('.card-actions').prepend(window.ImageClipboard.copyButton(image.blob));
     fragment.querySelector('.image-button').addEventListener('click', () => {
       ui.lightboxImage.src = url; ui.lightboxName.textContent = image.name; ui.lightbox.classList.remove('hidden'); ui.closeLightbox.focus();
     });
@@ -311,7 +312,7 @@ function closeComparison() {
 function clearSource() {
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = ''; ui.file.value = ''; ui.preview.removeAttribute('src'); ui.preview.classList.add('hidden');
-  ui.clearSource.classList.add('hidden'); ui.sourceDetail.textContent = '一次处理一张图片，原图仅在提交时上传。';
+  ui.clearSource.classList.add('hidden'); ui.sourceDetail.textContent = '可 Ctrl+V 粘贴图片，一次处理一张。';
 }
 function validImage(file) { return /^(image\/png|image\/jpeg|image\/webp)$/.test(file.type) || (!file.type && /\.(png|jpe?g|webp)$/i.test(file.name)); }
 function readJob() {
@@ -347,6 +348,11 @@ ui.file.addEventListener('change', () => {
   ui.preview.onerror = () => { clearSource(); showMessage('无法读取这张图片，请重新选择有效的 PNG、JPG 或 WebP 文件。'); };
   ui.preview.src = previewUrl; ui.preview.classList.remove('hidden'); ui.clearSource.classList.remove('hidden');
   showMessage('');
+});
+window.ImageClipboard.listen(files => {
+  const images = files.filter(validImage);
+  if (!images.length) { showMessage('请选择 PNG、JPG 或 WebP 图片。'); return; }
+  window.ImageClipboard.assign(ui.comparison.classList.contains('hidden') ? ui.file : ui.comparisonSource, images);
 });
 ui.clearSource.addEventListener('click', clearSource);
 ui.factors.addEventListener('change', updateButton);

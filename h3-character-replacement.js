@@ -412,6 +412,18 @@ variantInput.addEventListener('change', () => {
 })
 variantInput.addEventListener('input', () => variantInput.setCustomValidity(''))
 updateReferenceCount()
+window.ImageClipboard.listen((files, event) => {
+  if (busy || tracking) return false
+  const images = files.filter(file => imageTypes.test(file.name))
+  if (!images.length) { message('请选择 PNG、JPG 或 WebP 图片。', true); return }
+  const inputs = referenceInputs.slice(0, Number(referenceCount.value))
+  const focused = inputs.find(input => input === event.target || el(input.id + '-drop').contains(event.target))
+  const available = inputs.filter(input => !input.files.length)
+  const targets = focused ? [focused, ...available.filter(input => input !== focused)] : available.length ? available : [inputs[0]]
+  images.slice(0, targets.length).forEach((file, index) => window.ImageClipboard.assign(targets[index], [file]))
+  const count = Math.min(images.length, targets.length)
+  message(`已粘贴 ${count} 张参考图${images.length > count ? '，其余图片超过当前参考图数量，请先增加参考图槽位。' : '。'}`)
+})
 
 el('prompt').addEventListener('input', event => {
   event.target.setCustomValidity('')

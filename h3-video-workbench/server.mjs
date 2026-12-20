@@ -37,6 +37,7 @@ const publicFiles = new Map([
   ['/', ['public/index.html', 'text/html; charset=utf-8']],
   ['/site-header.css', ['../site-header.css', 'text/css; charset=utf-8']],
   ['/site-header.js', ['../site-header.js', 'text/javascript; charset=utf-8']],
+  ['/image-clipboard.js', ['../image-clipboard.js', 'text/javascript; charset=utf-8']],
   ['/model-settings.css', ['../model-settings.css', 'text/css; charset=utf-8']],
   ['/runninghub-settings.js', ['../runninghub-settings.js', 'text/javascript; charset=utf-8']],
   ['/model-settings.js', ['../model-settings.js', 'text/javascript; charset=utf-8']],

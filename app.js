@@ -257,6 +257,7 @@ function addImageCard(image) {
   imageLink.addEventListener('click', () => openLightbox(image));
   img.src = image.url; img.alt = image.name; fragment.querySelector('.image-name').textContent = image.name;
   download.href = image.url; download.download = image.name;
+  fragment.querySelector('.card-actions').prepend(window.ImageClipboard.copyButton(image.blob || image.url));
   fragment.querySelector('.delete-image').addEventListener('click', async () => { await deleteCachedImage(image.id); URL.revokeObjectURL(image.url); await renderImagePool(); });
   ui.poolGrid.append(fragment);
 }

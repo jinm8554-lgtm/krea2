@@ -172,6 +172,7 @@ function inspectAsset(asset) {
   showMessage('asset-edit-error');
   const tag = asset.kind === 'image' ? 'img' : asset.kind;
   $('asset-preview').replaceChildren(node(tag, { src: mediaUrl(asset.url), controls: tag !== 'img', preload: 'metadata', alt: asset.label }));
+  if (tag === 'img') $('asset-preview').append(window.ImageClipboard.copyButton(mediaUrl(asset.url), 'outline'));
   $('asset-dialog').showModal();
 }
 
@@ -564,7 +565,12 @@ function wireEditor(editor, index) {
     const range = editorRange(editor);
     let text;
     try {
-      text = await navigator.clipboard.readText();
+      const content = await window.ImageClipboard.read();
+      if (content.images.length) {
+        void importFiles(content.images);
+        return;
+      }
+      text = content.text;
     } catch {
       putSelection(editor, range);
       alertUser('浏览器未允许读取剪贴板，请按 Ctrl+V 粘贴。');
@@ -611,7 +617,8 @@ function wireEditor(editor, index) {
   });
   editor.addEventListener('paste', (event) => {
     event.preventDefault();
-    const files = [...event.clipboardData.files];
+    const images = window.ImageClipboard.filesFrom(event.clipboardData);
+    const files = images.length ? images : [...event.clipboardData.files];
     if (files.length) {
       void importFiles(files);
       return;
@@ -805,6 +812,15 @@ document.addEventListener('pointerdown', (event) => {
 window.addEventListener('resize', closeMentions);
 window.addEventListener('scroll', closeMentions, { passive: true });
 const dropzone = $('dropzone');
+window.ImageClipboard.listen(files => {
+  if ($('library-dialog').open) {
+    const category = categories[libraryCategory].kind === 'image' ? libraryCategory : 'character';
+    void importFiles(files, null, category);
+  } else {
+    if (document.querySelector('dialog[open]')) return false;
+    void importFiles(files);
+  }
+});
 dropzone.addEventListener('dragover', (event) => {
   if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); dropzone.classList.add('dragging'); }
 });

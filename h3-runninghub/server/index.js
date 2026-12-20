@@ -804,6 +804,9 @@ if (req.method === "GET" || req.method === "HEAD") {
   if (pathname === "/site-header.js") {
     if (await serveFile(req, res, path.join(ROOT, "..", "site-header.js"))) return;
   }
+  if (pathname === "/image-clipboard.js") {
+    if (await serveFile(req, res, path.join(ROOT, "..", "image-clipboard.js"))) return;
+  }
   if (pathname === `${BASE}/`) {
     if (!await serveFile(req, res, path.join(DIST, "index.html"))) sendText(res, 503, "前端尚未构建：请先运行 npm run build");
     return;

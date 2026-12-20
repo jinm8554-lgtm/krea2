@@ -270,6 +270,7 @@ function updatePool() {
     const link = fragment.querySelector('.download-image');
     link.href = url;
     link.download = image.name;
+    fragment.querySelector('.card-actions').prepend(window.ImageClipboard.copyButton(image.blob));
     fragment.querySelector('.image-link').addEventListener('click', () => {
       ui.lightboxImage.src = url;
       ui.lightboxName.textContent = image.name;
